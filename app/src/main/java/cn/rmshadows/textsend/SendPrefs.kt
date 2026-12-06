@@ -12,6 +12,11 @@ object SendPrefs {
     private const val KEY_TARGET = "send_target"
     private const val KEY_EXCLUSIVE = "web_app_exclusive"
     private const val KEY_WEB_BLACK = "web_blacklist"
+    private const val KEY_SHORT = "web_short_code"
+    private const val KEY_SHORT_ROTATE = "web_short_code_rotate"
+    private const val KEY_SHORT_SEC = "web_short_code_rotate_sec"
+    private const val KEY_BOUNCE = "web_bounce"
+    private const val KEY_BOUNCE_BASE = "web_bounce_base"
 
     /** app | web | all */
     const val TARGET_APP = "app"
@@ -113,6 +118,87 @@ object SendPrefs {
         prefs().edit().putString(KEY_WEB_BLACK, set.joinToString(",")).apply()
         WebHost.dropBlacklisted()
         return true
+    }
+
+    /** 允许浏览器用 8 位网页短码进页。默认关。 */
+    fun isWebShortCodeEnabled(): Boolean {
+        if (!::app.isInitialized) {
+            return false
+        }
+        return prefs().getBoolean(KEY_SHORT, false)
+    }
+
+    fun setWebShortCodeEnabled(on: Boolean) {
+        if (!::app.isInitialized) {
+            return
+        }
+        prefs().edit().putBoolean(KEY_SHORT, on).apply()
+    }
+
+    /** 短码按秒更换。默认关，间隔默认 180 秒。 */
+    fun isWebShortCodeRotate(): Boolean {
+        if (!::app.isInitialized || !isWebShortCodeEnabled()) {
+            return false
+        }
+        return prefs().getBoolean(KEY_SHORT_ROTATE, false)
+    }
+
+    /** 开关本身的值，短码总开关关掉时界面仍要显示它。 */
+    fun isWebShortCodeRotateSaved(): Boolean {
+        if (!::app.isInitialized) {
+            return false
+        }
+        return prefs().getBoolean(KEY_SHORT_ROTATE, false)
+    }
+
+    fun setWebShortCodeRotate(on: Boolean) {
+        if (!::app.isInitialized) {
+            return
+        }
+        prefs().edit().putBoolean(KEY_SHORT_ROTATE, on).apply()
+    }
+
+    fun getWebShortCodeRotateSec(): Int {
+        if (!::app.isInitialized) {
+            return 180
+        }
+        val n = prefs().getInt(KEY_SHORT_SEC, 180)
+        return if (n in 30..600) n else 180
+    }
+
+    fun setWebShortCodeRotateSec(sec: Int) {
+        if (!::app.isInitialized) {
+            return
+        }
+        prefs().edit().putInt(KEY_SHORT_SEC, sec.coerceIn(30, 600)).apply()
+    }
+
+    fun isWebBounceEnabled(): Boolean {
+        if (!::app.isInitialized) {
+            return false
+        }
+        return prefs().getBoolean(KEY_BOUNCE, false)
+    }
+
+    fun setWebBounceEnabled(on: Boolean) {
+        if (!::app.isInitialized) {
+            return
+        }
+        prefs().edit().putBoolean(KEY_BOUNCE, on).apply()
+    }
+
+    fun getWebBounceBase(): String {
+        if (!::app.isInitialized) {
+            return ""
+        }
+        return prefs().getString(KEY_BOUNCE_BASE, "")?.trim() ?: ""
+    }
+
+    fun setWebBounceBase(base: String) {
+        if (!::app.isInitialized) {
+            return
+        }
+        prefs().edit().putString(KEY_BOUNCE_BASE, base.trim()).apply()
     }
 
     fun isWebBlacklisted(host: String): Boolean {

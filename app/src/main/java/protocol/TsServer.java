@@ -31,7 +31,8 @@ public final class TsServer implements Runnable {
 
     private final int port;
     private final int maxConnections;
-    private final PairingMaterial material;
+    /** 周期换 PIN 时替换。已建立的连接持有旧对象，不会被踢。 */
+    private volatile PairingMaterial material;
     private final IntConsumer onClientCount;
     private final Consumer<String> onText;
     /** 空串表示正常结束；非空是启动/监听失败原因 */
@@ -90,6 +91,24 @@ public final class TsServer implements Runnable {
 
     public PairingMaterial getMaterial() {
         return material;
+    }
+
+    public void setMaterial(PairingMaterial next) {
+        if (next != null) {
+            this.material = next;
+        }
+    }
+
+    public static PairingMaterial currentMaterial() {
+        TsServer s = instance;
+        return s == null ? null : s.material;
+    }
+
+    public static void setMaterialCurrent(PairingMaterial next) {
+        TsServer s = instance;
+        if (s != null) {
+            s.setMaterial(next);
+        }
     }
 
     public static void stopCurrent() {

@@ -697,15 +697,112 @@
     var hash = location.hash.charAt(0) === "#" ? location.hash.slice(1) : location.hash;
     var keyB64 = new URLSearchParams(hash).get("k") || "";
     var modeA = modeHint === "A" || (!!token && !keyB64);
-    if (modeA) {
-      if (!sid || !token) {
-        status.textContent = "请用" + hostWord + "上「A 明文」二维码打开，不要手打地址。";
-        setLink("dead", "未连接");
-        sendBtn.disabled = true;
-        box.disabled = true;
-        lockPicks(true);
-        return;
+    function showDeadNeedQr() {
+      setLink("dead", "未连接");
+      sendBtn.disabled = true;
+      box.disabled = true;
+      lockPicks(true);
+      status.textContent = modeA
+        ? ("请用" + hostWord + "上「A 明文」二维码打开，不要手打地址。")
+        : ("请用" + hostWord + "上「兼容模式」的二维码打开，或在设置里开启「允许短码进页」。");
+    }
+    function showShortGate() {
+      var gate = document.getElementById("gate");
+      var gateCode = document.getElementById("gateCode");
+      var gateGo = document.getElementById("gateGo");
+      var gateErr = document.getElementById("gateErr");
+      var grid = document.querySelector(".grid");
+      if (grid) grid.hidden = true;
+      if (warnEl) warnEl.hidden = true;
+      if (gate) gate.hidden = false;
+      setLink("wait", "输入短码");
+      status.textContent = "在" + hostWord + "「兼容模式」窗口查看网页短码。";
+      sendBtn.disabled = true;
+      box.disabled = true;
+      lockPicks(true);
+      function setErr(msg) {
+        if (gateErr) gateErr.textContent = msg || "";
       }
+      function submit() {
+        var code = (gateCode && gateCode.value || "").replace(/\D/g, "");
+        if (gateCode) gateCode.value = code;
+        if (code.length !== 8) {
+          setErr("请输入 8 位数字");
+          return;
+        }
+        if (gateGo) gateGo.disabled = true;
+        setErr("正在进入…");
+        fetch("/api/claim", {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: JSON.stringify({ code: code }),
+          cache: "no-store"
+        }).then(function (r) {
+          return r.text().then(function (t) {
+            return { status: r.status, text: t };
+          });
+        }).then(function (res) {
+          if (res.status === 200) {
+            var info;
+            try { info = JSON.parse(res.text || "{}"); }
+            catch (e) { throw new Error("响应无效"); }
+            if (!info.url) throw new Error("没有链接");
+            location.replace(info.url);
+            return;
+          }
+          if (gateGo) gateGo.disabled = false;
+          if (res.status === 403) {
+            setErr("错码过多，此地址已被拉黑。请在" + hostWord + "设置里从兼容模式黑名单移除。");
+            setLink("dead", "已拉黑");
+            return;
+          }
+          if (res.status === 404) {
+            setErr("短码进页未开启。请扫码，或在" + hostWord + "设置里打开「允许短码进页」。");
+            return;
+          }
+          if (res.status === 503) {
+            setErr("会话已过期。请在" + hostWord + "上点「刷新会话」后再试。");
+            return;
+          }
+          if (res.status === 401) {
+            setErr("短码不对，请重试。");
+            return;
+          }
+          setErr("无法进入（" + res.status + "）");
+        }).catch(function (err) {
+          if (gateGo) gateGo.disabled = false;
+          setErr((err && err.message) || "网络错误");
+        });
+      }
+      if (gateGo) gateGo.addEventListener("click", submit);
+      if (gateCode) {
+        gateCode.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          }
+        });
+        gateCode.focus();
+      }
+    }
+    var needCreds = modeA ? (!sid || !token) : (!sid || !keyB64);
+    if (needCreds) {
+      fetch("/api/meta", { cache: "no-store" }).then(function (r) {
+        if (!r.ok) return null;
+        return r.json();
+      }).then(function (info) {
+        if (info && info.host) applyHost(String(info.host));
+        if (info && info.shortCodeEnabled) {
+          showShortGate();
+          return;
+        }
+        showDeadNeedQr();
+      }).catch(function () {
+        showDeadNeedQr();
+      });
+      return;
+    }
+    if (modeA) {
       var modeLabel = document.getElementById("modeLabel");
       if (modeLabel) modeLabel.textContent = "兼容 · 未加密";
       if (warnEl) {

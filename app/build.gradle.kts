@@ -11,8 +11,8 @@ android {
         applicationId = "cn.rmshadows.textsend"
         minSdk = 28
         targetSdk = 34
-        versionCode = 13
-        versionName = "5.0.15"
+        versionCode = 14
+        versionName = "5.0.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -2,16 +2,21 @@ package cn.rmshadows.textsend.fragments
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.graphics.Rect
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,9 +34,12 @@ import cn.rmshadows.textsend.R
 import cn.rmshadows.textsend.ReceiveFolder
 import cn.rmshadows.textsend.SendPrefs
 import cn.rmshadows.textsend.ThemeSettings
+import cn.rmshadows.textsend.WebBounce
 import cn.rmshadows.textsend.WebHost
 import cn.rmshadows.textsend.databinding.FragmentSettingsBinding
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.textfield.TextInputLayout
 import protocol.FileNames
 import protocol.TsServer
 
@@ -44,6 +52,9 @@ class SettingsFragment : Fragment() {
     private var blacklistEditing: String? = null
     private val webBlacklistItems = LinkedHashSet<String>()
     private var webBlacklistEditing: String? = null
+    private var imeLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
+    private var imeFocusListener: ViewTreeObserver.OnGlobalFocusChangeListener? = null
+    private var imeScrollPosted = false
 
     private val notifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -70,6 +81,10 @@ class SettingsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         showStoredSettings()
         bindThemeCards()
+        showSettingsPage(true)
+        binding.settingsPageGeneral.setOnClickListener { showSettingsPage(true) }
+        binding.settingsPageCompat.setOnClickListener { showSettingsPage(false) }
+        watchIme(binding.settingsScroll)
         binding.keepAliveSwitch.setOnCheckedChangeListener { _, checked ->
             if (applying) {
                 return@setOnCheckedChangeListener
@@ -205,6 +220,12 @@ class SettingsFragment : Fragment() {
                 return@setOnCheckedChangeListener
             }
             PinSettings.setEnabled(checked)
+            if (checked) {
+                applying = true
+                binding.pinRotateSwitch.isChecked = false
+                applying = false
+            }
+            syncPinRotateUi()
         }
         binding.customPinInput.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus || applying) {
@@ -217,6 +238,80 @@ class SettingsFragment : Fragment() {
                 return@setOnFocusChangeListener
             }
             PinSettings.setPin(pin)
+        }
+        binding.pinRotateSwitch.setOnCheckedChangeListener { _, checked ->
+            if (applying) {
+                return@setOnCheckedChangeListener
+            }
+            PinSettings.setRotateEnabled(checked)
+            if (checked) {
+                applying = true
+                binding.customPinSwitch.isChecked = false
+                applying = false
+            }
+            syncPinRotateUi()
+        }
+        binding.pinRotateInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                commitPinRotateSec()
+            }
+        }
+        binding.pinRotateInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                commitPinRotateSec()
+                true
+            } else {
+                false
+            }
+        }
+        binding.shortCodeSwitch.setOnCheckedChangeListener { _, checked ->
+            if (applying) {
+                return@setOnCheckedChangeListener
+            }
+            SendPrefs.setWebShortCodeEnabled(checked)
+            syncShortCodeUi()
+        }
+        binding.shortCodeRotateSwitch.setOnCheckedChangeListener { _, checked ->
+            if (applying) {
+                return@setOnCheckedChangeListener
+            }
+            SendPrefs.setWebShortCodeRotate(checked)
+            syncShortCodeUi()
+        }
+        binding.shortCodeRotateInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                commitShortRotateSec()
+            }
+        }
+        binding.shortCodeRotateInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                commitShortRotateSec()
+                true
+            } else {
+                false
+            }
+        }
+        binding.webBounceSwitch.setOnCheckedChangeListener { _, checked ->
+            if (applying) {
+                return@setOnCheckedChangeListener
+            }
+            if (checked) {
+                val err = WebBounce.validateBase(binding.webBounceBaseInput.text?.toString())
+                if (err != null) {
+                    applying = true
+                    binding.webBounceSwitch.isChecked = false
+                    applying = false
+                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    return@setOnCheckedChangeListener
+                }
+            }
+            SendPrefs.setWebBounceEnabled(checked)
+            syncBounceUi()
+        }
+        binding.webBounceBaseInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) {
+                commitBounceBase()
+            }
         }
         refreshCacheSize()
         binding.buttonClearCache.setOnClickListener {
@@ -327,7 +422,130 @@ class SettingsFragment : Fragment() {
         loadWebBlacklistDraft()
         binding.customPinSwitch.isChecked = PinSettings.isEnabled()
         binding.customPinInput.setText(PinSettings.getPin())
+        binding.pinRotateSwitch.isChecked = PinSettings.isRotateEnabled()
+        binding.pinRotateInput.setText(PinSettings.getRotateSec().toString())
+        binding.shortCodeSwitch.isChecked = SendPrefs.isWebShortCodeEnabled()
+        binding.shortCodeRotateSwitch.isChecked = SendPrefs.isWebShortCodeRotateSaved()
+        binding.shortCodeRotateInput.setText(SendPrefs.getWebShortCodeRotateSec().toString())
+        binding.webBounceSwitch.isChecked = SendPrefs.isWebBounceEnabled()
+        binding.webBounceBaseInput.setText(SendPrefs.getWebBounceBase())
         applying = false
+        syncPinRotateUi()
+        syncShortCodeUi()
+        syncBounceUi()
+    }
+
+    private fun showSettingsPage(general: Boolean) {
+        binding.settingsGeneral.visibility = if (general) View.VISIBLE else View.GONE
+        binding.settingsCompat.visibility = if (general) View.GONE else View.VISIBLE
+        binding.settingsScroll.scrollTo(0, 0)
+        paintSettingsTab(binding.settingsPageGeneral, general)
+        paintSettingsTab(binding.settingsPageCompat, !general)
+    }
+
+    /** 选中的一截填上主题色，另一截留在轨道里。 */
+    private fun paintSettingsTab(button: MaterialButton, selected: Boolean) {
+        val ta = requireContext().obtainStyledAttributes(
+            intArrayOf(
+                com.google.android.material.R.attr.colorPrimary,
+                com.google.android.material.R.attr.colorOnPrimary,
+                com.google.android.material.R.attr.colorOnSurfaceVariant
+            )
+        )
+        val primary = ta.getColor(0, 0)
+        val onPrimary = ta.getColor(1, 0)
+        val muted = ta.getColor(2, 0)
+        ta.recycle()
+        if (selected) {
+            button.backgroundTintList = ColorStateList.valueOf(primary)
+            button.setTextColor(onPrimary)
+            button.setTypeface(button.typeface, Typeface.BOLD)
+        } else {
+            button.backgroundTintList = ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
+            button.setTextColor(muted)
+            button.setTypeface(Typeface.create(button.typeface, Typeface.NORMAL))
+        }
+    }
+
+    private fun syncPinRotateUi() {
+        val fixed = binding.customPinSwitch.isChecked
+        binding.pinRotateSwitch.isEnabled = !fixed
+        setFieldEnabled(binding.pinRotateInput, !fixed && binding.pinRotateSwitch.isChecked)
+        // 先输入再开开关。关着时如果框是灰的，8 位永远填不进去。
+        setFieldEnabled(binding.customPinInput, true)
+    }
+
+    /** 短码总开关开着就能改秒数，不必再等「周期更换」打开。 */
+    private fun syncShortCodeUi() {
+        val on = binding.shortCodeSwitch.isChecked
+        binding.shortCodeRotateSwitch.isEnabled = on
+        setFieldEnabled(binding.shortCodeRotateInput, on)
+    }
+
+    private fun setFieldEnabled(input: TextView, enabled: Boolean) {
+        input.isEnabled = enabled
+        var node = input.parent
+        repeat(4) {
+            val current = node
+            if (current is TextInputLayout) {
+                current.isEnabled = enabled
+                return
+            }
+            node = current?.parent
+        }
+    }
+
+    private fun syncBounceUi() {
+        binding.webBounceBaseInput.isEnabled = true
+    }
+
+    private fun commitPinRotateSec() {
+        val raw = binding.pinRotateInput.text?.toString()?.trim()
+        val n = raw?.toIntOrNull()
+        if (n == null || n !in 30..600) {
+            Toast.makeText(context, R.string.settings_interval_invalid, Toast.LENGTH_SHORT).show()
+            binding.pinRotateInput.setText(PinSettings.getRotateSec().toString())
+            return
+        }
+        PinSettings.setRotateSec(n)
+    }
+
+    private fun commitShortRotateSec() {
+        val raw = binding.shortCodeRotateInput.text?.toString()?.trim()
+        val n = raw?.toIntOrNull()
+        if (n == null || n !in 30..600) {
+            Toast.makeText(context, R.string.settings_interval_invalid, Toast.LENGTH_SHORT).show()
+            binding.shortCodeRotateInput.setText(SendPrefs.getWebShortCodeRotateSec().toString())
+            return
+        }
+        SendPrefs.setWebShortCodeRotateSec(n)
+    }
+
+    private fun commitBounceBase() {
+        val raw = binding.webBounceBaseInput.text?.toString()?.trim() ?: ""
+        val expanded = WebBounce.expandBase(raw)
+        if (expanded == null) {
+            Toast.makeText(context, WebBounce.validateBase(raw) ?: "跳转页地址无效", Toast.LENGTH_SHORT).show()
+            if (binding.webBounceSwitch.isChecked) {
+                applying = true
+                binding.webBounceSwitch.isChecked = false
+                applying = false
+                SendPrefs.setWebBounceEnabled(false)
+            }
+            return
+        }
+        if (binding.webBounceSwitch.isChecked && expanded.isEmpty()) {
+            Toast.makeText(context, "请填写跳转页地址", Toast.LENGTH_SHORT).show()
+            applying = true
+            binding.webBounceSwitch.isChecked = false
+            applying = false
+            SendPrefs.setWebBounceEnabled(false)
+            return
+        }
+        if (expanded != raw) {
+            binding.webBounceBaseInput.setText(expanded)
+        }
+        SendPrefs.setWebBounceBase(expanded)
     }
 
     private fun syncLanPortUi(discoverOn: Boolean) {
@@ -364,6 +582,13 @@ class SettingsFragment : Fragment() {
             .putString("web_blacklist", "")
             .putBoolean("custom_pin_enabled", false)
             .putString("custom_pin", "")
+            .putBoolean("app_pin_rotate", false)
+            .putInt("app_pin_rotate_sec", 30)
+            .putBoolean("web_short_code", false)
+            .putBoolean("web_short_code_rotate", false)
+            .putInt("web_short_code_rotate_sec", 180)
+            .putBoolean("web_bounce", false)
+            .putString("web_bounce_base", "")
             .commit()
         KeepAlive.setEnabled(false)
         LanDiscover.setEnabled(false)
@@ -649,7 +874,77 @@ class SettingsFragment : Fragment() {
         }
     }
 
+    /** 键盘盖住底部输入框时，把正在输入的那一格滚到键盘上方。 */
+    private fun watchIme(scroll: ScrollView) {
+        val observer = scroll.viewTreeObserver
+        imeLayoutListener = ViewTreeObserver.OnGlobalLayoutListener { scheduleLift(scroll) }
+        observer.addOnGlobalLayoutListener(imeLayoutListener)
+        imeFocusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
+            if (newFocus != null) {
+                scheduleLift(scroll)
+            }
+        }
+        observer.addOnGlobalFocusChangeListener(imeFocusListener)
+    }
+
+    private fun scheduleLift(scroll: ScrollView) {
+        if (imeScrollPosted || !scroll.isAttachedToWindow) {
+            return
+        }
+        imeScrollPosted = true
+        scroll.post {
+            imeScrollPosted = false
+            if (scroll.isAttachedToWindow) {
+                liftFocusedField(scroll)
+            }
+        }
+    }
+
+    private fun liftFocusedField(scroll: ScrollView) {
+        val frame = Rect()
+        scroll.getWindowVisibleDisplayFrame(frame)
+        val loc = IntArray(2)
+        scroll.getLocationOnScreen(loc)
+        val covered = (loc[1] + scroll.height - frame.bottom).coerceAtLeast(0)
+        if (scroll.paddingBottom != covered) {
+            scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, covered)
+        }
+        if (covered <= 0) {
+            return
+        }
+        val focus = scroll.findFocus() ?: return
+        if (focus === scroll) {
+            return
+        }
+        val rect = Rect()
+        focus.getDrawingRect(rect)
+        try {
+            scroll.offsetDescendantRectToMyCoords(focus, rect)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val margin = (48 * resources.displayMetrics.density).toInt()
+        val visibleBottom = scroll.scrollY + scroll.height - scroll.paddingBottom - margin
+        val visibleTop = scroll.scrollY + margin
+        when {
+            rect.bottom > visibleBottom -> scroll.scrollBy(0, rect.bottom - visibleBottom)
+            rect.top < visibleTop -> scroll.scrollBy(0, rect.top - visibleTop)
+        }
+    }
+
+    private fun clearImeWatch() {
+        val scroll = _binding?.settingsScroll ?: return
+        val observer = scroll.viewTreeObserver
+        if (observer.isAlive) {
+            imeLayoutListener?.let { observer.removeOnGlobalLayoutListener(it) }
+            imeFocusListener?.let { observer.removeOnGlobalFocusChangeListener(it) }
+        }
+        imeLayoutListener = null
+        imeFocusListener = null
+    }
+
     override fun onDestroyView() {
+        clearImeWatch()
         if (_binding != null && !applying) {
             val rate = binding.authRateInput.text?.toString()?.trim()?.toIntOrNull()
             if (rate != null) {

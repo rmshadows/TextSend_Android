@@ -1,5 +1,7 @@
 package cn.rmshadows.textsend.viewmodels
 
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +31,9 @@ data class ServerState(
     val clientCount: Number = 0,
     val pin: String = "",
     val pskB64: String = "",
-    val listenError: String = ""
+    val listenError: String = "",
+    /** PIN 更换剩余秒。未开启时 -1。 */
+    val pinRemainSec: Long = -1
 )
 
 
@@ -39,6 +43,17 @@ class ServerFragmentViewModel : ViewModel() {
 
     val CUSTOM_INPUT_FLAG = "手动指定..."
     private var serverGen = 0
+    private var pinRotateAt = 0L
+    private val pinHandler = Handler(Looper.getMainLooper())
+    private val pinTick = object : Runnable {
+        override fun run() {
+            if (!uiState.value.serverRunning) {
+                return
+            }
+            tickPinRotate()
+            pinHandler.postDelayed(this, 1000)
+        }
+    }
 
     fun update(
         preferIpAddrVal: String?,
@@ -49,7 +64,8 @@ class ServerFragmentViewModel : ViewModel() {
         clientCountVal: Number?,
         pinVal: String? = null,
         pskB64Val: String? = null,
-        listenErrorVal: String? = null
+        listenErrorVal: String? = null,
+        pinRemainVal: Long? = null
     ) {
         _uiState.update { currentState ->
             currentState.copy(
@@ -61,7 +77,12 @@ class ServerFragmentViewModel : ViewModel() {
                 clientCount = clientCountVal ?: currentState.clientCount,
                 pin = pinVal ?: currentState.pin,
                 pskB64 = pskB64Val ?: currentState.pskB64,
-                listenError = listenErrorVal ?: currentState.listenError
+                listenError = listenErrorVal ?: currentState.listenError,
+                pinRemainSec = when {
+                    pinRemainVal != null -> pinRemainVal
+                    pinVal == "" -> -1L
+                    else -> currentState.pinRemainSec
+                }
             )
         }
     }
@@ -147,6 +168,8 @@ class ServerFragmentViewModel : ViewModel() {
             update(null, null, null, false, null, 0, "", "", "端口无效（1–65535）")
             return false
         }
+        pinHandler.removeCallbacks(pinTick)
+        pinRotateAt = 0L
         val stoppedWeb = SendPrefs.isWebAppExclusive() && WebHost.isRunning()
         if (stoppedWeb) {
             WebHost.stop()
@@ -170,6 +193,7 @@ class ServerFragmentViewModel : ViewModel() {
             }
         }, { err ->
             if (gen == serverGen) {
+                pinHandler.removeCallbacks(pinTick)
                 LanAuthGate.clearPending(true)
                 viewModel.update(null, null, null, false, null, 0, "", "", err ?: "")
                 tsviewModel.update(null, null, false, null, null, null, -1)
@@ -177,8 +201,11 @@ class ServerFragmentViewModel : ViewModel() {
             }
         }, {
             if (gen == serverGen) {
+                pinRotateAt = 0L
                 viewModel.update(null, null, null, true, null, 0, material.pin, material.pskB64, "")
                 KeepAlive.sessionActive = true
+                pinHandler.removeCallbacks(pinTick)
+                pinHandler.post(pinTick)
             }
         })
         TsServer.setFileIoCurrent(FileTransfer.callback)
@@ -187,6 +214,7 @@ class ServerFragmentViewModel : ViewModel() {
         worker.setUncaughtExceptionHandler { _, e ->
             e.printStackTrace()
             if (gen == serverGen) {
+                pinHandler.removeCallbacks(pinTick)
                 viewModel.update(null, null, null, false, null, 0, "", "", "服务启动失败")
                 tsviewModel.update(null, null, false, null, null, null, -1)
                 KeepAlive.sessionActive = false
@@ -198,10 +226,47 @@ class ServerFragmentViewModel : ViewModel() {
 
     fun stopServer(tsviewModel: TextsendViewModel, viewModel: ServerFragmentViewModel) {
         serverGen++
+        pinHandler.removeCallbacks(pinTick)
+        pinRotateAt = 0L
         LanAuthGate.clearPending(true)
         TsServer.stopCurrent()
         viewModel.update(null, null, null, false, null, 0, "", "", "")
         tsviewModel.update(null, null, false, null, null, null, -1)
         KeepAlive.sessionActive = false
+    }
+
+    override fun onCleared() {
+        pinHandler.removeCallbacks(pinTick)
+        super.onCleared()
+    }
+
+    /** 只换 PIN。长密钥和扫码链接不动，已连接的客户端不断开。 */
+    private fun tickPinRotate() {
+        WebHost.maybeRotateShortCode()
+        if (!PinSettings.isRotateEnabled()) {
+            pinRotateAt = 0L
+            if (uiState.value.pinRemainSec != -1L) {
+                update(null, null, null, null, null, null, null, null, null, -1L)
+            }
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (pinRotateAt == 0L) {
+            pinRotateAt = now
+        }
+        val period = PinSettings.getRotateSec() * 1000L
+        val current = TsServer.currentMaterial()
+        if (current != null && now - pinRotateAt >= period) {
+            val next = current.withRotatedPin()
+            TsServer.setMaterialCurrent(next)
+            pinRotateAt = now
+            val left = PinSettings.getRotateSec().toLong()
+            update(null, null, null, null, null, null, next.pin, null, null, left)
+            return
+        }
+        val left = ((pinRotateAt + period - now + 999) / 1000L).coerceAtLeast(0)
+        if (left != uiState.value.pinRemainSec) {
+            update(null, null, null, null, null, null, null, null, null, left)
+        }
     }
 }

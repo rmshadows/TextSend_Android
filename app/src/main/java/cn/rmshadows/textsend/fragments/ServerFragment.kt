@@ -16,7 +16,11 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.style.RelativeSizeSpan
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -45,6 +49,7 @@ import cn.rmshadows.textsend.LanAuthGate
 import cn.rmshadows.textsend.LanDiscover
 import cn.rmshadows.textsend.R
 import cn.rmshadows.textsend.SendPrefs
+import cn.rmshadows.textsend.WebBounce
 import cn.rmshadows.textsend.WebHost
 import cn.rmshadows.textsend.WebInbox
 import cn.rmshadows.textsend.databinding.FragmentServerBinding
@@ -220,7 +225,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                     binding.showPortTextView.text = "端口 ${it.serverListenPort}"
                     if (it.serverRunning && it.pin.isNotEmpty()) {
                         binding.pinButton.visibility = View.VISIBLE
-                        binding.pinButton.text = "PIN  ${it.pin}"
+                        binding.pinButton.text = pinLabel(it.pin, it.pinRemainSec)
                     } else {
                         binding.pinButton.visibility = View.GONE
                     }
@@ -859,6 +864,18 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         copyText(TsUri.format(st.preferIpAddr, st.serverListenPort.toInt(), st.pin), "已复制 PIN 连接串")
     }
 
+    /** 倒计时跟在 PIN 后面，字小一点，但要能看见。 */
+    private fun pinLabel(pin: String, remainSec: Long): CharSequence {
+        if (remainSec < 0) {
+            return "PIN  $pin"
+        }
+        val suffix = "  ${remainSec}s"
+        val label = "PIN  $pin$suffix"
+        val span = SpannableString(label)
+        span.setSpan(RelativeSizeSpan(0.72f), label.length - suffix.length, label.length, 0)
+        return span
+    }
+
     private fun copyPinOnly() {
         val pin = viewModel.uiState.value.pin
         if (pin.isEmpty()) {
@@ -931,9 +948,21 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         port.inputType = InputType.TYPE_CLASS_NUMBER
         port.setText(if (WebHost.isRunning()) WebHost.port().toString() else WebHost.DEFAULT_PORT.toString())
         val state = TextView(ctx)
+        val urlView = TextView(ctx)
+        urlView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        urlView.setTextColor(primary)
+        urlView.setTextIsSelectable(true)
+        urlView.setPadding(0, gap, 0, 0)
+        urlView.visibility = View.GONE
+        val shortCode = TextView(ctx)
+        shortCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        shortCode.setPadding(0, gap, 0, 0)
         val linkBtn = MaterialButton(ctx)
         val qr = ImageView(ctx)
-        val qrSize = (196 * density).toInt()
+        qr.scaleType = ImageView.ScaleType.FIT_CENTER
+        val screenH = resources.displayMetrics.heightPixels
+        val qrRoom = (screenH * 0.62f - 230 * density).toInt()
+        val qrSize = (196 * density).toInt().coerceAtMost(qrRoom.coerceAtLeast((140 * density).toInt()))
         qr.layoutParams = LinearLayout.LayoutParams(qrSize, qrSize).apply {
             gravity = android.view.Gravity.CENTER_HORIZONTAL
             topMargin = gap
@@ -986,22 +1015,61 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         paintWays()
         hint.setPadding(0, pad, 0, pad)
         state.setPadding(0, gap, 0, 0)
-        fun currentUrl(): String? {
+        var shownQr: String? = null
+        fun lanUrl(): String? {
             if (!WebHost.isRunning()) {
                 return null
             }
             return WebHost.pageUrl(viewModel.uiState.value.preferIpAddr)
         }
+        fun currentUrl(): String? {
+            val lan = lanUrl() ?: return null
+            return WebBounce.forQr(lan)
+        }
+        fun paintShortCode() {
+            val code = WebHost.currentShortCode()
+            if (code == null) {
+                shortCode.visibility = View.GONE
+                return
+            }
+            val left = WebHost.shortCodeRemainSec()
+            shortCode.visibility = View.VISIBLE
+            shortCode.text = if (left < 0) "网页短码  $code" else "网页短码  $code   ${left}s"
+        }
         fun refresh() {
-            val url = currentUrl()
-            if (url != null) {
-                state.text = "网页 ${WebHost.currentWay()}  0.0.0.0:${WebHost.port()}  ·  浏览器 ${WebHost.listenerCount()}"
-                qr.setImageBitmap(generateQRCode(url))
-                linkBtn.isEnabled = true
-            } else {
+            WebHost.maybeRotateShortCode()
+            paintShortCode()
+            val lan = lanUrl()
+            if (lan == null) {
                 state.text = "未启动。ts:// 不受影响。"
-                qr.setImageDrawable(ResourcesCompat.getDrawable(resources, R.mipmap.ic_textsend, null))
-                linkBtn.isEnabled = true
+                urlView.text = ""
+                urlView.visibility = View.GONE
+                if (shownQr != null) {
+                    shownQr = null
+                    qr.setImageDrawable(ResourcesCompat.getDrawable(resources, R.mipmap.ic_textsend, null))
+                }
+                return
+            }
+            val bounced = WebBounce.forQr(lan)
+            val url = bounced ?: lan
+            if (urlView.text.toString() != url) {
+                urlView.text = url
+            }
+            urlView.visibility = View.VISIBLE
+            if (bounced == null) {
+                val why = WebBounce.validateBase(SendPrefs.getWebBounceBase()) ?: "跳转页地址无效"
+                state.text = "$why。二维码暂停，链接在二维码下方"
+                if (shownQr != null) {
+                    shownQr = null
+                    qr.setImageDrawable(ResourcesCompat.getDrawable(resources, R.mipmap.ic_textsend, null))
+                }
+                return
+            }
+            val via = if (SendPrefs.isWebBounceEnabled() && url != lan) "  ·  经公网跳转" else ""
+            state.text = "网页 ${WebHost.currentWay()}  0.0.0.0:${WebHost.port()}  ·  浏览器 ${WebHost.listenerCount()}$via"
+            if (url != shownQr) {
+                shownQr = url
+                qr.setImageBitmap(generateQRCode(url))
             }
         }
         val power = MaterialButton(ctx)
@@ -1114,8 +1182,15 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             linkBtn.strokeWidth = (1.5f * density).toInt().coerceAtLeast(2)
             linkBtn.strokeColor = ColorStateList.valueOf(primary)
         }
+        fun shownLink(): String? {
+            val shown = urlView.text?.toString()?.trim().orEmpty()
+            if (shown.isNotEmpty()) {
+                return shown
+            }
+            return currentUrl()
+        }
         fun copyOrNeedStart() {
-            val url = currentUrl()
+            val url = shownLink()
             if (url == null) {
                 Toast.makeText(ctx, "先启动，再复制链接", Toast.LENGTH_SHORT).show()
                 return
@@ -1125,7 +1200,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             Toast.makeText(ctx, "已复制链接", Toast.LENGTH_SHORT).show()
         }
         fun openOrNeedStart() {
-            val url = currentUrl()
+            val url = shownLink()
             if (url == null) {
                 Toast.makeText(ctx, "先启动，再打开链接", Toast.LENGTH_SHORT).show()
                 return
@@ -1176,12 +1251,47 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         box.addView(power)
         box.addView(caBtn)
         box.addView(state)
+        box.addView(shortCode)
+        box.addView(qr)
+        box.addView(urlView)
         box.addView(linkBtn)
         box.addView(linkHint)
-        box.addView(qr)
+        val scroll = ScrollView(ctx)
+        scroll.isFillViewport = false
+        scroll.addView(box, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        fun fitScroll() {
+            scroll.post {
+                val maxH = (resources.displayMetrics.heightPixels * 0.62f).toInt()
+                val lp = scroll.layoutParams ?: return@post
+                val want = if (box.height > maxH) maxH else ViewGroup.LayoutParams.WRAP_CONTENT
+                if (lp.height != want) {
+                    lp.height = want
+                    scroll.layoutParams = lp
+                }
+            }
+        }
         refresh()
-        val dialog = AlertDialog.Builder(ctx).setTitle("兼容模式").setView(box).setPositiveButton("关闭", null).create()
-        dialog.setOnDismissListener { linkBtn.removeCallbacks(arm) }
+        fitScroll()
+        val dialog = AlertDialog.Builder(ctx).setTitle("兼容模式").setView(scroll).setPositiveButton("关闭", null).create()
+        val webTick = Handler(Looper.getMainLooper())
+        val webRun = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) {
+                    return
+                }
+                refresh()
+                fitScroll()
+                webTick.postDelayed(this, 1000)
+            }
+        }
+        dialog.setOnDismissListener {
+            webTick.removeCallbacks(webRun)
+            linkBtn.removeCallbacks(arm)
+        }
+        dialog.setOnShowListener { webTick.post(webRun) }
         dialog.show()
     }
 

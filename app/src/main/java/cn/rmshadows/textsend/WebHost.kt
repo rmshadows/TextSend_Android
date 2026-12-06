@@ -81,6 +81,9 @@ object WebHost {
     private var aesKey: ByteArray? = null
     private var caPem: ByteArray? = null
     @Volatile private var touched = 0L
+    private var shortCode: String? = null
+    private var shortCodeAt = 0L
+    private var pingBeat = 0
 
     fun isRunning(): Boolean = running.get() && server?.isClosed == false
 
@@ -213,9 +216,20 @@ object WebHost {
                     }
                 }
             }, "web-host-accept").apply { isDaemon = true }.start()
+            pingBeat = 0
             tick = Executors.newSingleThreadScheduledExecutor { r ->
                 Thread(r, "web-host-idle").apply { isDaemon = true }
-            }.also { it.scheduleWithFixedDelay({ ping() }, 15, 15, TimeUnit.SECONDS) }
+            }.also {
+                // 1 秒看一次短码，避免倒计时停在 0 等到 15 秒心跳。
+                it.scheduleWithFixedDelay({
+                    maybeRotateShortCode()
+                    pingBeat++
+                    if (pingBeat >= 15) {
+                        pingBeat = 0
+                        ping()
+                    }
+                }, 1, 1, TimeUnit.SECONDS)
+            }
             notifyChanged()
             null
         } catch (e: Exception) {
@@ -271,6 +285,8 @@ object WebHost {
             aesKey = null
             ikm?.fill(0)
             ikm = null
+            shortCode = null
+            shortCodeAt = 0L
             outbound.clear()
             outbox.clear()
             caPem = null
@@ -325,6 +341,56 @@ object WebHost {
                 token = null
                 aesKey = Hkdf.derive(material, id.toByteArray(StandardCharsets.UTF_8), INFO, 32)
             }
+            shortCode = WebShortCode.newCode(rng)
+            shortCodeAt = System.currentTimeMillis()
+        }
+    }
+
+    /** 设置开着且会话还在时返回 8 位网页短码。 */
+    fun currentShortCode(): String? {
+        if (!SendPrefs.isWebShortCodeEnabled()) {
+            return null
+        }
+        synchronized(lock) {
+            val live = if (way == 'A') token != null else aesKey != null
+            if (!isRunning() || !live || shortCode.isNullOrEmpty()) {
+                return null
+            }
+            return shortCode
+        }
+    }
+
+    /** 短码更换剩余秒。未开更换时 -1。 */
+    fun shortCodeRemainSec(): Long {
+        if (!SendPrefs.isWebShortCodeRotate()) {
+            return -1
+        }
+        synchronized(lock) {
+            val live = if (way == 'A') token != null else aesKey != null
+            if (!isRunning() || !live || shortCode == null || shortCodeAt <= 0L) {
+                return -1
+            }
+            val period = maxOf(30_000L, SendPrefs.getWebShortCodeRotateSec() * 1000L)
+            val left = (shortCodeAt + period - System.currentTimeMillis() + 999) / 1000L
+            return maxOf(0L, left)
+        }
+    }
+
+    /** 到点就换短码，不改会话、不踢已进页的浏览器。 */
+    fun maybeRotateShortCode() {
+        synchronized(lock) {
+            val live = if (way == 'A') token != null else aesKey != null
+            if (!isRunning() || !live || shortCode == null) {
+                return
+            }
+            if (!SendPrefs.isWebShortCodeEnabled() || !SendPrefs.isWebShortCodeRotate()) {
+                return
+            }
+            val period = maxOf(30_000L, SendPrefs.getWebShortCodeRotateSec() * 1000L)
+            if (System.currentTimeMillis() - shortCodeAt >= period) {
+                shortCode = WebShortCode.newCode(rng)
+                shortCodeAt = System.currentTimeMillis()
+            }
         }
     }
 
@@ -340,6 +406,8 @@ object WebHost {
                 aesKey = null
                 ikm?.fill(0)
                 ikm = null
+                shortCode = null
+                shortCodeAt = 0L
                 outbound.clear()
                 outbox.clear()
             }
@@ -415,7 +483,7 @@ object WebHost {
                 return
             }
             val body = if (len == 0) ByteArray(0) else readN(input, len)
-            route(sock, method, path, query, headers, body)
+            route(sock, method, path, query, headers, body, host)
         } catch (_: Throwable) {
         } finally {
             if (sock.getInetAddress() != null) {
@@ -453,7 +521,8 @@ object WebHost {
         path: String,
         query: Map<String, String>,
         headers: Map<String, String>,
-        body: ByteArray
+        body: ByteArray,
+        remote: String
     ) {
         val out = sock.getOutputStream()
         when (path) {
@@ -461,6 +530,7 @@ object WebHost {
             "/bridge.js" -> staticFile(out, method, "webbridge/bridge.js", "text/javascript; charset=utf-8")
             "/ca.crt" -> caCert(out, method, query, headers)
             "/api/meta" -> meta(out, method, query, headers)
+            "/api/claim" -> claim(out, method, headers, body, remote)
             "/api/send" -> send(out, method, query, headers, body)
             "/api/file/begin" -> fileBegin(out, method, query, headers, body)
             "/api/file/chunk" -> fileChunk(out, method, query, headers, body)
@@ -500,17 +570,101 @@ object WebHost {
             writeText(out, 405, "method")
             return
         }
-        if (!authOk(query, headers)) {
+        // 裸请求要回 200，短码门才看得到开关。带了会话但对不上仍回 401，重连才知道会话没了。
+        val asked = query.containsKey("s") || !headers["authorization"].isNullOrBlank()
+        val ok = authOk(query, headers)
+        if (asked && !ok) {
             writeText(out, 401, "session")
             return
         }
-        val ver = appVersion()
-        val json = when (way) {
-            'A' -> "{\"v\":1,\"mode\":\"A\",\"encrypt\":false,\"pageVersion\":\"1\",\"app\":\"$ver\",\"host\":\"手机\",\"warning\":\"${WARN.replace("\"", "\\\"")}\"}"
-            'C' -> "{\"v\":1,\"mode\":\"C\",\"encrypt\":true,\"pageVersion\":\"1\",\"app\":\"$ver\",\"host\":\"手机\"}"
-            else -> "{\"v\":1,\"mode\":\"B\",\"encrypt\":true,\"pageVersion\":\"1\",\"app\":\"$ver\",\"host\":\"手机\"}"
+        val o = JsonObject()
+        o.addProperty("v", 1)
+        o.addProperty("host", "手机")
+        o.addProperty("shortCodeEnabled", SendPrefs.isWebShortCodeEnabled() && hasSession())
+        if (ok) {
+            o.addProperty("mode", when (way) {
+                'A' -> "A"
+                'C' -> "C"
+                else -> "B"
+            })
+            o.addProperty("encrypt", way != 'A')
+            o.addProperty("pageVersion", "1")
+            o.addProperty("app", appVersion())
+            if (way == 'A') {
+                o.addProperty("warning", WARN)
+            }
         }
-        writeBytes(out, 200, "OK", "application/json; charset=utf-8", json.toByteArray(StandardCharsets.UTF_8))
+        writeBytes(out, 200, "OK", "application/json; charset=utf-8", o.toString().toByteArray(StandardCharsets.UTF_8))
+    }
+
+    /** 用网页短码换完整链接。明文 JSON，不走加密封包。 */
+    private fun claim(
+        out: OutputStream,
+        method: String,
+        headers: Map<String, String>,
+        body: ByteArray,
+        remote: String
+    ) {
+        if (method != "POST") {
+            writeText(out, 405, "method")
+            return
+        }
+        if (!SendPrefs.isWebShortCodeEnabled()) {
+            writeText(out, 404, "disabled")
+            return
+        }
+        val code = try {
+            val obj = JsonParser.parseString(String(body, StandardCharsets.UTF_8)).asJsonObject
+            obj.get("code")?.asString?.trim() ?: ""
+        } catch (_: Exception) {
+            writeText(out, 400, "json")
+            return
+        }
+        val match = synchronized(lock) {
+            val live = if (way == 'A') token != null else aesKey != null
+            if (!isRunning() || !live || shortCode == null) {
+                writeText(out, 503, "nosession")
+                return
+            }
+            WebShortCode.looksCode(code) && shortCode == code
+        }
+        if (!match) {
+            if (WebShortCode.noteFailAndMaybeBlacklist(remote)) {
+                writeText(out, 403, "blocked")
+                return
+            }
+            writeText(out, 401, "code")
+            return
+        }
+        val url = pageUrlFromHostHeader(headers)
+        if (url == null) {
+            writeText(out, 503, "nosession")
+            return
+        }
+        WebShortCode.clearFails(remote)
+        synchronized(lock) { touched = System.currentTimeMillis() }
+        val o = JsonObject()
+        o.addProperty("v", 1)
+        o.addProperty("url", url)
+        writeBytes(out, 200, "OK", "application/json; charset=utf-8", o.toString().toByteArray(StandardCharsets.UTF_8))
+    }
+
+    private fun pageUrlFromHostHeader(headers: Map<String, String>): String? {
+        val hdr = headers["host"]
+        if (hdr.isNullOrBlank()) {
+            return pageUrl(lanHost())
+        }
+        var h = hdr.trim()
+        if (h.startsWith("[")) {
+            val end = h.indexOf(']')
+            h = if (end > 1) h.substring(1, end) else h
+        } else {
+            val colon = h.lastIndexOf(':')
+            if (colon > 0) {
+                h = h.substring(0, colon)
+            }
+        }
+        return pageUrl(h)
     }
 
     /** 只下发根证书。私钥留在手机上。 */
