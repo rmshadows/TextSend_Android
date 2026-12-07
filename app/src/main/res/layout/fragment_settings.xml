@@ -924,19 +924,43 @@
                 android:layout_marginTop="4dp"
                 android:textAppearance="@style/TextAppearance.Textsend.Hint" />
 
-            <com.google.android.material.textfield.TextInputLayout
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="@string/settings_pin_rotate_sec">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/pinRotateInput"
-                    android:layout_width="match_parent"
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:inputType="number"
-                    android:maxLength="3" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_weight="1"
+                    android:hint="@string/settings_pin_rotate_amount">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/pinRotateInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:maxLength="4" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pinRotateUnitSec"
+                    style="@style/Widget.Textsend.Segment"
+                    android:layout_width="52dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/settings_unit_sec" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/pinRotateUnitMin"
+                    style="@style/Widget.Textsend.Segment"
+                    android:layout_width="64dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="4dp"
+                    android:text="@string/settings_unit_min" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout

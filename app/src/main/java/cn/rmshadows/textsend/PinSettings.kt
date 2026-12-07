@@ -10,6 +10,7 @@ object PinSettings {
     private const val KEY_PIN = "custom_pin"
     private const val KEY_ROTATE = "app_pin_rotate"
     private const val KEY_ROTATE_SEC = "app_pin_rotate_sec"
+    private const val KEY_ROTATE_UNIT = "app_pin_rotate_unit"
 
     private lateinit var app: Application
 
@@ -63,14 +64,49 @@ object PinSettings {
             return 30
         }
         val n = prefs().getInt(KEY_ROTATE_SEC, 30)
-        return if (n in 30..600) n else 30
+        return if (n in 10..1800) n else 30
     }
 
-    fun setRotateSec(sec: Int) {
+    fun isRotateMinutes(): Boolean {
+        if (!::app.isInitialized) {
+            return false
+        }
+        return prefs().getString(KEY_ROTATE_UNIT, "sec") == "min"
+    }
+
+    fun setRotateUnit(minutes: Boolean) {
         if (!::app.isInitialized) {
             return
         }
-        prefs().edit().putInt(KEY_ROTATE_SEC, sec.coerceIn(30, 600)).apply()
+        prefs().edit().putString(KEY_ROTATE_UNIT, if (minutes) "min" else "sec").apply()
+    }
+
+    /** 秒 10–1800，分钟 1–30。合法返回 null。 */
+    fun rotateReject(raw: Int, minutes: Boolean): String? {
+        if (minutes) {
+            if (raw < 1) {
+                return "间隔最低 1 分钟，不足 1 分钟请改用秒"
+            }
+            if (raw > 30) {
+                return "间隔最高 30 分钟"
+            }
+            return null
+        }
+        if (raw < 10) {
+            return "间隔最低 10 秒"
+        }
+        if (raw > 1800) {
+            return "间隔最高 30 分钟（1800 秒）"
+        }
+        return null
+    }
+
+    fun setRotateSec(sec: Int): Boolean {
+        if (!::app.isInitialized || sec !in 10..1800) {
+            return false
+        }
+        prefs().edit().putInt(KEY_ROTATE_SEC, sec).apply()
+        return true
     }
 
     fun getPin(): String {

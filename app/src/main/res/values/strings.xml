@@ -150,8 +150,10 @@
     <string name="settings_custom_pin_input">8 位数字 PIN</string>
     <string name="settings_custom_pin_invalid">PIN 须为 8 位数字</string>
     <string name="settings_pin_rotate">PIN 周期更换</string>
-    <string name="settings_pin_rotate_hint">默认关。只换 PIN，长密钥和扫码链接不变，已连接不断开。与固定 PIN 互斥。间隔 30–600 秒，默认 30。</string>
-    <string name="settings_pin_rotate_sec">更换间隔（秒）</string>
+    <string name="settings_pin_rotate_hint">默认关。只换 PIN，长密钥和扫码链接不变，已连接不断开。与固定 PIN 互斥。秒：10–1800；分钟：1–30。不足 1 分钟请用秒。默认 30 秒。</string>
+    <string name="settings_pin_rotate_amount">更换间隔</string>
+    <string name="settings_unit_sec">秒</string>
+    <string name="settings_unit_min">分钟</string>
     <string name="settings_short_code">允许短码进页</string>
     <string name="settings_short_code_hint">默认关。浏览器可只打开地址，再输入兼容窗口里的 8 位网页短码。不是 App 的 PIN。错码过多会进网页黑名单。</string>
     <string name="settings_short_rotate">网页短码周期更换</string>
