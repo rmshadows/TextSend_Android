@@ -11,6 +11,7 @@ object PinSettings {
     private const val KEY_ROTATE = "app_pin_rotate"
     private const val KEY_ROTATE_SEC = "app_pin_rotate_sec"
     private const val KEY_ROTATE_UNIT = "app_pin_rotate_unit"
+    private const val KEY_ROTATE_SYNC = "app_pin_rotate_sync_web"
 
     private lateinit var app: Application
 
@@ -72,6 +73,20 @@ object PinSettings {
             return false
         }
         return prefs().getString(KEY_ROTATE_UNIT, "sec") == "min"
+    }
+
+    fun isRotateSyncWeb(): Boolean {
+        if (!::app.isInitialized) {
+            return false
+        }
+        return prefs().getBoolean(KEY_ROTATE_SYNC, false)
+    }
+
+    fun setRotateSyncWeb(on: Boolean) {
+        if (!::app.isInitialized) {
+            return
+        }
+        prefs().edit().putBoolean(KEY_ROTATE_SYNC, on).apply()
     }
 
     fun setRotateUnit(minutes: Boolean) {

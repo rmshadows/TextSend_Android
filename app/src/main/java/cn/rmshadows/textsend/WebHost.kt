@@ -370,7 +370,7 @@ object WebHost {
             if (!isRunning() || !live || shortCode == null || shortCodeAt <= 0L) {
                 return -1
             }
-            val period = maxOf(30_000L, SendPrefs.getWebShortCodeRotateSec() * 1000L)
+            val period = maxOf(10_000L, SendPrefs.getWebShortCodePeriodSec() * 1000L)
             val left = (shortCodeAt + period - System.currentTimeMillis() + 999) / 1000L
             return maxOf(0L, left)
         }
@@ -386,7 +386,7 @@ object WebHost {
             if (!SendPrefs.isWebShortCodeEnabled() || !SendPrefs.isWebShortCodeRotate()) {
                 return
             }
-            val period = maxOf(30_000L, SendPrefs.getWebShortCodeRotateSec() * 1000L)
+            val period = maxOf(10_000L, SendPrefs.getWebShortCodePeriodSec() * 1000L)
             if (System.currentTimeMillis() - shortCodeAt >= period) {
                 shortCode = WebShortCode.newCode(rng)
                 shortCodeAt = System.currentTimeMillis()

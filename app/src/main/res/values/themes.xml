@@ -189,6 +189,21 @@
         <item name="rippleColor">?attr/tsBtnRipple</item>
     </style>
 
+    <style name="Widget.Textsend.UnitChip" parent="Widget.Textsend.Segment">
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:gravity">center</item>
+    </style>
+
     <style name="ThemeOverlay.Textsend.Settings" parent="ThemeOverlay.Material3">
         <item name="textInputStyle">@style/Widget.Textsend.TextInput</item>
     </style>

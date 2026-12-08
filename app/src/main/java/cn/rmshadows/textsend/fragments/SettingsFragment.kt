@@ -57,6 +57,7 @@ class SettingsFragment : Fragment() {
     private var imeScrollPosted = false
     /** 当前输入框按分钟显示。存盘仍是秒。 */
     private var pinRotateMinutes = false
+    private var shortRotateMinutes = false
 
     private val notifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -268,6 +269,16 @@ class SettingsFragment : Fragment() {
         }
         binding.pinRotateUnitSec.setOnClickListener { switchPinUnit(false) }
         binding.pinRotateUnitMin.setOnClickListener { switchPinUnit(true) }
+        binding.pinRotateSyncSwitch.setOnCheckedChangeListener { _, checked ->
+            if (applying) {
+                return@setOnCheckedChangeListener
+            }
+            PinSettings.setRotateSyncWeb(checked)
+            if (!checked) {
+                showShortRotateAmount()
+            }
+            syncShortCodeUi()
+        }
         binding.shortCodeSwitch.setOnCheckedChangeListener { _, checked ->
             if (applying) {
                 return@setOnCheckedChangeListener
@@ -283,10 +294,12 @@ class SettingsFragment : Fragment() {
             syncShortCodeUi()
         }
         binding.shortCodeRotateInput.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
+            if (!hasFocus && !binding.pinRotateSyncSwitch.isChecked) {
                 commitShortRotateSec()
             }
         }
+        binding.shortRotateUnitSec.setOnClickListener { switchShortUnit(false) }
+        binding.shortRotateUnitMin.setOnClickListener { switchShortUnit(true) }
         binding.shortCodeRotateInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 commitShortRotateSec()
@@ -427,10 +440,11 @@ class SettingsFragment : Fragment() {
         binding.customPinSwitch.isChecked = PinSettings.isEnabled()
         binding.customPinInput.setText(PinSettings.getPin())
         binding.pinRotateSwitch.isChecked = PinSettings.isRotateEnabled()
+        binding.pinRotateSyncSwitch.isChecked = PinSettings.isRotateSyncWeb()
         showPinRotateAmount()
+        showShortRotateAmount()
         binding.shortCodeSwitch.isChecked = SendPrefs.isWebShortCodeEnabled()
         binding.shortCodeRotateSwitch.isChecked = SendPrefs.isWebShortCodeRotateSaved()
-        binding.shortCodeRotateInput.setText(SendPrefs.getWebShortCodeRotateSec().toString())
         binding.webBounceSwitch.isChecked = SendPrefs.isWebBounceEnabled()
         binding.webBounceBaseInput.setText(SendPrefs.getWebBounceBase())
         applying = false
@@ -473,20 +487,27 @@ class SettingsFragment : Fragment() {
 
     private fun syncPinRotateUi() {
         val fixed = binding.customPinSwitch.isChecked
+        val edit = !fixed && binding.pinRotateSwitch.isChecked
         binding.pinRotateSwitch.isEnabled = !fixed
-        val pinOn = !fixed && binding.pinRotateSwitch.isChecked
-        setFieldEnabled(binding.pinRotateInput, pinOn)
-        binding.pinRotateUnitSec.isEnabled = pinOn
-        binding.pinRotateUnitMin.isEnabled = pinOn
+        setFieldEnabled(binding.pinRotateInput, edit)
+        binding.pinRotateUnitSec.isEnabled = edit
+        binding.pinRotateUnitMin.isEnabled = edit
         // 先输入再开开关。关着时如果框是灰的，8 位永远填不进去。
         setFieldEnabled(binding.customPinInput, true)
     }
 
-    /** 短码总开关开着就能改秒数，不必再等「周期更换」打开。 */
+    /** 短码总开关开着就能改间隔。同步开着时这一栏只展示 PIN 的间隔。 */
     private fun syncShortCodeUi() {
         val on = binding.shortCodeSwitch.isChecked
+        val follow = binding.pinRotateSyncSwitch.isChecked
         binding.shortCodeRotateSwitch.isEnabled = on
-        setFieldEnabled(binding.shortCodeRotateInput, on)
+        val edit = on && binding.shortCodeRotateSwitch.isChecked && !follow
+        setFieldEnabled(binding.shortCodeRotateInput, edit)
+        binding.shortRotateUnitSec.isEnabled = edit
+        binding.shortRotateUnitMin.isEnabled = edit
+        if (follow) {
+            mirrorShortFromPin()
+        }
     }
 
     private fun setFieldEnabled(input: TextView, enabled: Boolean) {
@@ -531,22 +552,20 @@ class SettingsFragment : Fragment() {
             return
         }
         if (minutes) {
-            if (n < 60 || n % 60 != 0) {
+            if (n >= 60 && n % 60 == 0 && n / 60 <= 30) {
+                pinRotateMinutes = true
+                binding.pinRotateInput.setText((n / 60).toString())
+            } else if (n in 1..30) {
+                pinRotateMinutes = true
+            } else {
                 Toast.makeText(
                     context,
-                    if (n < 60) "不足 1 分钟，请继续用秒（最低 10 秒）" else "换成分钟须是整分",
+                    if (n > 30) "换成分钟须是整分，或先改成 1–30" else "请先改成 1–30 再换成分钟",
                     Toast.LENGTH_SHORT
                 ).show()
                 paintPinUnit()
                 return
             }
-            if (n / 60 > 30) {
-                Toast.makeText(context, "间隔最高 30 分钟", Toast.LENGTH_SHORT).show()
-                paintPinUnit()
-                return
-            }
-            pinRotateMinutes = true
-            binding.pinRotateInput.setText((n / 60).toString())
         } else {
             if (n < 1 || n > 30) {
                 Toast.makeText(context, "分钟须为 1–30 的整数", Toast.LENGTH_SHORT).show()
@@ -580,17 +599,96 @@ class SettingsFragment : Fragment() {
             return
         }
         PinSettings.setRotateUnit(pinRotateMinutes)
+        if (binding.pinRotateSyncSwitch.isChecked) {
+            mirrorShortFromPin()
+        }
+    }
+
+    private fun showShortRotateAmount() {
+        if (PinSettings.isRotateSyncWeb()) {
+            mirrorShortFromPin()
+            return
+        }
+        val sec = SendPrefs.getWebShortCodeRotateSec()
+        val minutes = SendPrefs.isShortRotateMinutes() && sec >= 60 && sec % 60 == 0
+        shortRotateMinutes = minutes
+        binding.shortCodeRotateInput.setText(if (minutes) (sec / 60).toString() else sec.toString())
+        paintShortUnit()
+    }
+
+    private fun paintShortUnit() {
+        paintSettingsTab(binding.shortRotateUnitSec, !shortRotateMinutes)
+        paintSettingsTab(binding.shortRotateUnitMin, shortRotateMinutes)
+    }
+
+    private fun mirrorShortFromPin() {
+        shortRotateMinutes = pinRotateMinutes
+        binding.shortCodeRotateInput.setText(binding.pinRotateInput.text)
+        paintShortUnit()
+    }
+
+    private fun switchShortUnit(minutes: Boolean) {
+        if (binding.pinRotateSyncSwitch.isChecked || minutes == shortRotateMinutes) {
+            paintShortUnit()
+            return
+        }
+        val n = binding.shortCodeRotateInput.text?.toString()?.trim()?.toIntOrNull()
+        if (n == null) {
+            Toast.makeText(context, "请先填写整数", Toast.LENGTH_SHORT).show()
+            paintShortUnit()
+            return
+        }
+        if (minutes) {
+            if (n >= 60 && n % 60 == 0 && n / 60 <= 30) {
+                shortRotateMinutes = true
+                binding.shortCodeRotateInput.setText((n / 60).toString())
+            } else if (n in 1..30) {
+                shortRotateMinutes = true
+            } else {
+                Toast.makeText(
+                    context,
+                    if (n > 30) "换成分钟须是整分，或先改成 1–30" else "请先改成 1–30 再换成分钟",
+                    Toast.LENGTH_SHORT
+                ).show()
+                paintShortUnit()
+                return
+            }
+        } else {
+            if (n < 1 || n > 30) {
+                Toast.makeText(context, "分钟须为 1–30 的整数", Toast.LENGTH_SHORT).show()
+                paintShortUnit()
+                return
+            }
+            shortRotateMinutes = false
+            binding.shortCodeRotateInput.setText((n * 60).toString())
+        }
+        paintShortUnit()
+        commitShortRotateSec()
     }
 
     private fun commitShortRotateSec() {
-        val raw = binding.shortCodeRotateInput.text?.toString()?.trim()
-        val n = raw?.toIntOrNull()
-        if (n == null || n !in 30..600) {
-            Toast.makeText(context, R.string.settings_interval_invalid, Toast.LENGTH_SHORT).show()
-            binding.shortCodeRotateInput.setText(SendPrefs.getWebShortCodeRotateSec().toString())
+        if (binding.pinRotateSyncSwitch.isChecked) {
             return
         }
-        SendPrefs.setWebShortCodeRotateSec(n)
+        val n = binding.shortCodeRotateInput.text?.toString()?.trim()?.toIntOrNull()
+        if (n == null) {
+            Toast.makeText(context, "请填写短码更换间隔", Toast.LENGTH_SHORT).show()
+            showShortRotateAmount()
+            return
+        }
+        val why = PinSettings.rotateReject(n, shortRotateMinutes)
+        if (why != null) {
+            Toast.makeText(context, why, Toast.LENGTH_SHORT).show()
+            showShortRotateAmount()
+            return
+        }
+        val sec = if (shortRotateMinutes) n * 60 else n
+        if (!SendPrefs.setWebShortCodeRotateSec(sec)) {
+            Toast.makeText(context, "间隔须为 10–1800 秒", Toast.LENGTH_SHORT).show()
+            showShortRotateAmount()
+            return
+        }
+        SendPrefs.setShortRotateUnit(shortRotateMinutes)
     }
 
     private fun commitBounceBase() {
@@ -657,9 +755,11 @@ class SettingsFragment : Fragment() {
             .putBoolean("app_pin_rotate", false)
             .putInt("app_pin_rotate_sec", 30)
             .putString("app_pin_rotate_unit", "sec")
+            .putBoolean("app_pin_rotate_sync_web", false)
             .putBoolean("web_short_code", false)
             .putBoolean("web_short_code_rotate", false)
             .putInt("web_short_code_rotate_sec", 180)
+            .putString("web_short_code_rotate_unit", "sec")
             .putBoolean("web_bounce", false)
             .putString("web_bounce_base", "")
             .commit()

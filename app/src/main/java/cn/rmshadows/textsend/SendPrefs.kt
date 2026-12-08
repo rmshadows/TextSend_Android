@@ -15,6 +15,7 @@ object SendPrefs {
     private const val KEY_SHORT = "web_short_code"
     private const val KEY_SHORT_ROTATE = "web_short_code_rotate"
     private const val KEY_SHORT_SEC = "web_short_code_rotate_sec"
+    private const val KEY_SHORT_UNIT = "web_short_code_rotate_unit"
     private const val KEY_BOUNCE = "web_bounce"
     private const val KEY_BOUNCE_BASE = "web_bounce_base"
 
@@ -163,14 +164,34 @@ object SendPrefs {
             return 180
         }
         val n = prefs().getInt(KEY_SHORT_SEC, 180)
-        return if (n in 30..600) n else 180
+        return if (n in 10..1800) n else 180
     }
 
-    fun setWebShortCodeRotateSec(sec: Int) {
+    fun isShortRotateMinutes(): Boolean {
+        if (!::app.isInitialized) {
+            return false
+        }
+        return prefs().getString(KEY_SHORT_UNIT, "sec") == "min"
+    }
+
+    fun setShortRotateUnit(minutes: Boolean) {
         if (!::app.isInitialized) {
             return
         }
-        prefs().edit().putInt(KEY_SHORT_SEC, sec.coerceIn(30, 600)).apply()
+        prefs().edit().putString(KEY_SHORT_UNIT, if (minutes) "min" else "sec").apply()
+    }
+
+    /** 倒计时用。同步开着时跟 PIN 间隔。 */
+    fun getWebShortCodePeriodSec(): Int {
+        return if (PinSettings.isRotateSyncWeb()) PinSettings.getRotateSec() else getWebShortCodeRotateSec()
+    }
+
+    fun setWebShortCodeRotateSec(sec: Int): Boolean {
+        if (!::app.isInitialized || sec !in 10..1800) {
+            return false
+        }
+        prefs().edit().putInt(KEY_SHORT_SEC, sec).apply()
+        return true
     }
 
     fun isWebBounceEnabled(): Boolean {
