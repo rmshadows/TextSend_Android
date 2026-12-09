@@ -10,6 +10,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
+import cn.rmshadows.textsend.Lang
 import cn.rmshadows.textsend.R
 
 class InputPortNumberDialogFragment : DialogFragment() {
@@ -36,8 +37,8 @@ class InputPortNumberDialogFragment : DialogFragment() {
             Log.e(TAG, "onCreateDialog: EditText为null!")
         }
         builder.setView(view)
-            .setMessage("请输入端口号（输入0默认54300）：")
-            .setPositiveButton("确定") { _, _ ->
+            .setMessage(Lang.s(R.string.L_port_0_means_54300))
+            .setPositiveButton(Lang.s(R.string.L_ok)) { _, _ ->
                 var portInput:String = et.text.toString()
                 if (portInput != "") {
                     if (portInput == "0") {
@@ -45,7 +46,7 @@ class InputPortNumberDialogFragment : DialogFragment() {
                     }
                     val n = portInput.toIntOrNull()
                     if (n == null || n !in 1..65535) {
-                        Toast.makeText(context, "端口需在 1–65535", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, Lang.user("端口需在 1–65535"), Toast.LENGTH_SHORT).show()
                         Log.w(TAG, "onCreateDialog: 端口无效 $portInput")
                         return@setPositiveButton
                     }
@@ -53,7 +54,7 @@ class InputPortNumberDialogFragment : DialogFragment() {
                     dismiss()
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(Lang.s(R.string.L_cancel), null)
         return builder.create()
     }
 

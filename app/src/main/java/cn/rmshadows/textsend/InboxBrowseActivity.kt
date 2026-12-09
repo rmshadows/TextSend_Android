@@ -91,11 +91,7 @@ class InboxBrowseActivity : AppCompatActivity() {
                 val ok = ReceiveFolder.clearInbox()
                 current = root
                 reload()
-                Toast.makeText(
-                    this,
-                    if (ok) R.string.settings_inbox_cleared else R.string.settings_inbox_clear_fail,
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(this, if (ok) R.string.settings_inbox_cleared else R.string.settings_inbox_clear_fail, Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

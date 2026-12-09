@@ -27,6 +27,8 @@ import androidx.fragment.app.Fragment
 import cn.rmshadows.textsend.ClientConnectionSettings
 import cn.rmshadows.textsend.FileTransfer
 import cn.rmshadows.textsend.LanAuthGate
+import cn.rmshadows.textsend.Lang
+import cn.rmshadows.textsend.LocaleSettings
 import cn.rmshadows.textsend.LanDiscover
 import cn.rmshadows.textsend.PinSettings
 import cn.rmshadows.textsend.KeepAlive
@@ -67,7 +69,7 @@ class SettingsFragment : Fragment() {
         applying = false
         KeepAlive.setEnabled(granted)
         if (!granted) {
-            Toast.makeText(context, "没有通知权限，保活通知出不来", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("没有通知权限，保活通知出不来"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -87,6 +89,8 @@ class SettingsFragment : Fragment() {
         showSettingsPage(true)
         binding.settingsPageGeneral.setOnClickListener { showSettingsPage(true) }
         binding.settingsPageCompat.setOnClickListener { showSettingsPage(false) }
+        binding.langZh.setOnClickListener { LocaleSettings.choose(requireActivity(), LocaleSettings.ZH) }
+        binding.langEn.setOnClickListener { LocaleSettings.choose(requireActivity(), LocaleSettings.EN) }
         watchIme(binding.settingsScroll)
         binding.keepAliveSwitch.setOnCheckedChangeListener { _, checked ->
             if (applying) {
@@ -318,7 +322,7 @@ class SettingsFragment : Fragment() {
                     applying = true
                     binding.webBounceSwitch.isChecked = false
                     applying = false
-                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, Lang.user(err), Toast.LENGTH_SHORT).show()
                     return@setOnCheckedChangeListener
                 }
             }
@@ -334,15 +338,11 @@ class SettingsFragment : Fragment() {
         binding.buttonClearCache.setOnClickListener {
             val n = FileTransfer.clearSendCache(requireContext())
             if (n < 0) {
-                Toast.makeText(context, "发送中不能清除缓存", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Lang.user("发送中不能清除缓存"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             refreshCacheSize()
-            Toast.makeText(
-                context,
-                getString(R.string.settings_cache_cleared, FileTransfer.formatBytes(n)),
-                Toast.LENGTH_SHORT
-            ).show()
+            Toast.makeText(context, getString(R.string.settings_cache_cleared, FileTransfer.formatBytes(n)), Toast.LENGTH_SHORT).show()
         }
         binding.inboxPathText.text = getString(
             R.string.settings_inbox_hint,
@@ -412,7 +412,7 @@ class SettingsFragment : Fragment() {
             } catch (_: Exception) {
             }
         }
-        Toast.makeText(ctx, "打不开系统通知设置", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, Lang.user("打不开系统通知设置"), Toast.LENGTH_SHORT).show()
     }
 
     private fun showStoredSettings() {
@@ -459,6 +459,9 @@ class SettingsFragment : Fragment() {
         binding.settingsScroll.scrollTo(0, 0)
         paintSettingsTab(binding.settingsPageGeneral, general)
         paintSettingsTab(binding.settingsPageCompat, !general)
+        val english = LocaleSettings.get(requireContext()) == LocaleSettings.EN
+        paintSettingsTab(binding.langZh, !english)
+        paintSettingsTab(binding.langEn, english)
     }
 
     /** 选中的一截填上主题色，另一截留在轨道里。 */
@@ -547,7 +550,7 @@ class SettingsFragment : Fragment() {
         }
         val n = binding.pinRotateInput.text?.toString()?.trim()?.toIntOrNull()
         if (n == null) {
-            Toast.makeText(context, "请先填写整数", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("请先填写整数"), Toast.LENGTH_SHORT).show()
             paintPinUnit()
             return
         }
@@ -558,17 +561,13 @@ class SettingsFragment : Fragment() {
             } else if (n in 1..30) {
                 pinRotateMinutes = true
             } else {
-                Toast.makeText(
-                    context,
-                    if (n > 30) "换成分钟须是整分，或先改成 1–30" else "请先改成 1–30 再换成分钟",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(context, Lang.user(if (n > 30) "换成分钟须是整分，或先改成 1–30" else "请先改成 1–30 再换成分钟"), Toast.LENGTH_SHORT).show()
                 paintPinUnit()
                 return
             }
         } else {
             if (n < 1 || n > 30) {
-                Toast.makeText(context, "分钟须为 1–30 的整数", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Lang.user("分钟须为 1–30 的整数"), Toast.LENGTH_SHORT).show()
                 paintPinUnit()
                 return
             }
@@ -582,19 +581,19 @@ class SettingsFragment : Fragment() {
     private fun commitPinRotateSec() {
         val n = binding.pinRotateInput.text?.toString()?.trim()?.toIntOrNull()
         if (n == null) {
-            Toast.makeText(context, "请填写更换间隔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("请填写更换间隔"), Toast.LENGTH_SHORT).show()
             showPinRotateAmount()
             return
         }
         val why = PinSettings.rotateReject(n, pinRotateMinutes)
         if (why != null) {
-            Toast.makeText(context, why, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user(why), Toast.LENGTH_SHORT).show()
             showPinRotateAmount()
             return
         }
         val sec = if (pinRotateMinutes) n * 60 else n
         if (!PinSettings.setRotateSec(sec)) {
-            Toast.makeText(context, "间隔须为 10–1800 秒", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("间隔须为 10–1800 秒"), Toast.LENGTH_SHORT).show()
             showPinRotateAmount()
             return
         }
@@ -634,7 +633,7 @@ class SettingsFragment : Fragment() {
         }
         val n = binding.shortCodeRotateInput.text?.toString()?.trim()?.toIntOrNull()
         if (n == null) {
-            Toast.makeText(context, "请先填写整数", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("请先填写整数"), Toast.LENGTH_SHORT).show()
             paintShortUnit()
             return
         }
@@ -645,17 +644,13 @@ class SettingsFragment : Fragment() {
             } else if (n in 1..30) {
                 shortRotateMinutes = true
             } else {
-                Toast.makeText(
-                    context,
-                    if (n > 30) "换成分钟须是整分，或先改成 1–30" else "请先改成 1–30 再换成分钟",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(context, Lang.user(if (n > 30) "换成分钟须是整分，或先改成 1–30" else "请先改成 1–30 再换成分钟"), Toast.LENGTH_SHORT).show()
                 paintShortUnit()
                 return
             }
         } else {
             if (n < 1 || n > 30) {
-                Toast.makeText(context, "分钟须为 1–30 的整数", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Lang.user("分钟须为 1–30 的整数"), Toast.LENGTH_SHORT).show()
                 paintShortUnit()
                 return
             }
@@ -672,19 +667,19 @@ class SettingsFragment : Fragment() {
         }
         val n = binding.shortCodeRotateInput.text?.toString()?.trim()?.toIntOrNull()
         if (n == null) {
-            Toast.makeText(context, "请填写短码更换间隔", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("请填写短码更换间隔"), Toast.LENGTH_SHORT).show()
             showShortRotateAmount()
             return
         }
         val why = PinSettings.rotateReject(n, shortRotateMinutes)
         if (why != null) {
-            Toast.makeText(context, why, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user(why), Toast.LENGTH_SHORT).show()
             showShortRotateAmount()
             return
         }
         val sec = if (shortRotateMinutes) n * 60 else n
         if (!SendPrefs.setWebShortCodeRotateSec(sec)) {
-            Toast.makeText(context, "间隔须为 10–1800 秒", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("间隔须为 10–1800 秒"), Toast.LENGTH_SHORT).show()
             showShortRotateAmount()
             return
         }
@@ -695,7 +690,7 @@ class SettingsFragment : Fragment() {
         val raw = binding.webBounceBaseInput.text?.toString()?.trim() ?: ""
         val expanded = WebBounce.expandBase(raw)
         if (expanded == null) {
-            Toast.makeText(context, WebBounce.validateBase(raw) ?: "跳转页地址无效", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user(WebBounce.validateBase(raw) ?: "跳转页地址无效"), Toast.LENGTH_SHORT).show()
             if (binding.webBounceSwitch.isChecked) {
                 applying = true
                 binding.webBounceSwitch.isChecked = false
@@ -705,7 +700,7 @@ class SettingsFragment : Fragment() {
             return
         }
         if (binding.webBounceSwitch.isChecked && expanded.isEmpty()) {
-            Toast.makeText(context, "请填写跳转页地址", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("请填写跳转页地址"), Toast.LENGTH_SHORT).show()
             applying = true
             binding.webBounceSwitch.isChecked = false
             applying = false
@@ -729,6 +724,7 @@ class SettingsFragment : Fragment() {
     private fun resetSettings() {
         val ctx = context ?: return
         val themeWas = ThemeSettings.get(ctx)
+        val langWas = LocaleSettings.get(ctx)
         ctx.getSharedPreferences("textsend_prefs", android.content.Context.MODE_PRIVATE)
             .edit()
             .putBoolean("keep_alive", false)
@@ -762,6 +758,7 @@ class SettingsFragment : Fragment() {
             .putString("web_short_code_rotate_unit", "sec")
             .putBoolean("web_bounce", false)
             .putString("web_bounce_base", "")
+            .putString("ui_lang", LocaleSettings.ZH)
             .commit()
         KeepAlive.setEnabled(false)
         LanDiscover.setEnabled(false)
@@ -769,9 +766,16 @@ class SettingsFragment : Fragment() {
         SendPrefs.setWebAppExclusive(false)
         SendPrefs.setWebBlacklist(emptyList())
         showStoredSettings()
+        val langChanged = langWas != LocaleSettings.ZH
+        if (langChanged) {
+            LocaleSettings.apply(ctx)
+        }
         if (themeWas != ThemeSettings.DEFAULT) {
             applying = true
             ThemeSettings.applyChoice(requireActivity(), ThemeSettings.DEFAULT)
+            return
+        }
+        if (langChanged) {
             return
         }
         refreshThemeSelection()

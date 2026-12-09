@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
+import cn.rmshadows.textsend.Lang
 import cn.rmshadows.textsend.R
 import utils.IPAddressFilter
 
@@ -26,23 +27,19 @@ class InputIpAddressDialogFragment : DialogFragment() {
         val inflater: LayoutInflater = requireActivity().layoutInflater
         val view: View = inflater.inflate(R.layout.fragment_input_dialog, null)
         builder.setView(view)
-            .setMessage("手动指定IP地址(IPv6需要中括号'[Ipv6]')：")
-            .setPositiveButton("确定") { _, _ ->
+            .setMessage(Lang.s(R.string.L_ip_address_wrap_ipv6_in_brackets))
+            .setPositiveButton(Lang.s(R.string.L_ok)) { _, _ ->
                 val et = view.findViewById<EditText>(R.id.inputEditText)
                 val ipInput: String = et.text.toString()
                 if (et.text.isNotEmpty()) {
                     if(IPAddressFilter.getIpType(ipInput) != 1 && IPAddressFilter.getIpType(ipInput) != 2){
-                        Toast.makeText(
-                            context,
-                            "请输入有效的IPv4或者IPv6地址(需要中括号)",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        Toast.makeText(context, Lang.user("请输入有效的IPv4或者IPv6地址(需要中括号)"), Toast.LENGTH_SHORT).show()
                     }else{
                         onInputReceived?.onInputIpReceived(ipInput)
                     }
                 }
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(Lang.s(R.string.L_cancel), null)
         return builder.create()
     }
 

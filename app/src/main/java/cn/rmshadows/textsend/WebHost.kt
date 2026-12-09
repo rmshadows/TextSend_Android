@@ -557,10 +557,18 @@ object WebHost {
             return
         }
         val ctx = app
-        val bytes = if (ctx == null) null else ctx.assets.open(name).use { it.readBytes() }
-        if (bytes == null) {
+        val raw = if (ctx == null) null else ctx.assets.open(name).use { it.readBytes() }
+        if (raw == null) {
             writeText(out, 500, "missing page")
             return
+        }
+        val bytes = if (name.endsWith("index.html") && ctx != null && LocaleSettings.get(ctx) == LocaleSettings.EN) {
+            String(raw, StandardCharsets.UTF_8)
+                .replace("lang=\"zh-CN\"", "lang=\"en\"")
+                .replace("data-lang=\"zh\"", "data-lang=\"en\"")
+                .toByteArray(StandardCharsets.UTF_8)
+        } else {
+            raw
         }
         writeBytes(out, 200, "OK", type, if (method == "HEAD") null else bytes, headOnly = method == "HEAD", length = bytes.size, cache = "no-cache")
     }
@@ -940,7 +948,7 @@ object WebHost {
         val ctx = app ?: return
         val kind = if (FileNames.isImageName(name)) "图片" else "文件"
         main.post {
-            Toast.makeText(ctx, "网页发来$kind $name，已存到下载/TextSend", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Lang.user("网页发来$kind $name，已存到下载/TextSend"), Toast.LENGTH_SHORT).show()
             if (scanPath != null) {
                 MediaScannerConnection.scanFile(ctx, arrayOf(scanPath), null, null)
             }
@@ -950,7 +958,7 @@ object WebHost {
     private fun noteDisk() {
         val ctx = app ?: return
         main.post {
-            Toast.makeText(ctx, "存不到下载/TextSend", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, Lang.user("存不到下载/TextSend"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1072,7 +1080,7 @@ object WebHost {
         main.post {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("textsend", text))
-            Toast.makeText(ctx, "网页发来文字，已放进剪贴板", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Lang.user("网页发来文字，已放进剪贴板"), Toast.LENGTH_SHORT).show()
         }
     }
 

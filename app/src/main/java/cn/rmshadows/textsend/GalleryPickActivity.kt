@@ -129,14 +129,14 @@ class GalleryPickActivity : AppCompatActivity() {
         albums.clear()
         albums.addAll(grouped.values.sortedByDescending { it.count })
         if (allItems.isEmpty()) {
-            Toast.makeText(this, "相册是空的或没有读取权限", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Lang.user("相册是空的或没有读取权限"), Toast.LENGTH_SHORT).show()
         }
         showAlbums()
     }
 
     private fun showAlbums() {
         showingAlbums = true
-        currentAlbum = "选择相册"
+        currentAlbum = getString(R.string.gallery_pick)
         back.visibility = View.GONE
         visible.clear()
         grid.layoutManager = albumGrid
@@ -160,7 +160,7 @@ class GalleryPickActivity : AppCompatActivity() {
             selected.remove(uri)
         } else {
             if (selected.size >= max) {
-                Toast.makeText(this, "最多选 $max 个", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, Lang.user("最多选 $max 个"), Toast.LENGTH_SHORT).show()
                 return
             }
             selected.add(uri)
@@ -171,9 +171,10 @@ class GalleryPickActivity : AppCompatActivity() {
 
     private fun refreshTitle() {
         val n = selected.size
-        title.text = if (n == 0) currentAlbum else "$currentAlbum · 已选 $n"
+        title.text = if (n == 0) currentAlbum else Lang.s(R.string.L_s_43e56682, currentAlbum, n)
         done.isEnabled = n > 0
-        done.text = if (n == 0) "完成" else "完成($n)"
+        val doneWord = getString(R.string.gallery_done)
+        done.text = if (n == 0) doneWord else "$doneWord($n)"
     }
 
     private fun finishPick() {
@@ -242,7 +243,7 @@ class GalleryPickActivity : AppCompatActivity() {
             if (holder is AlbumHolder) {
                 val album = albums[position]
                 holder.name.text = album.name
-                holder.count.text = "${album.count} 项"
+                holder.count.text = Lang.s(R.string.L_s_27500691, album.count)
                 loadThumb(album.cover, holder.cover)
                 holder.itemView.setOnClickListener { openAlbum(album) }
             } else if (holder is ThumbHolder) {

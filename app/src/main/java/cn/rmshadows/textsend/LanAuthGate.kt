@@ -200,7 +200,7 @@ object LanAuthGate {
         }
         return pendingByHost.entries
             .map { (h, p) ->
-                PendingItem(h, p.req.name.ifBlank { "未知设备" }, p.at, p.req.replyPort, p.sas)
+                PendingItem(h, p.req.name.ifBlank { Lang.s(R.string.L_unknown_device) }, p.at, p.req.replyPort, p.sas)
             }
             .sortedBy { it.at }
     }
@@ -216,7 +216,7 @@ object LanAuthGate {
             return false
         }
         val req = pending.req
-        val name = req.name.ifBlank { "未知设备" }
+        val name = req.name.ifBlank { Lang.s(R.string.L_unknown_device) }
         if (action == "allow" && TsServer.isRunningCurrent() && !isBlacklisted(key)) {
             if (req.clientPub.size != LanAuth.PUB_LEN) {
                 denySilent(req, 0)

@@ -61,6 +61,45 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:text="@string/settings_language"
+            android:textAppearance="@style/TextAppearance.Textsend.SettingLabel" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/settings_language_hint"
+            android:textAppearance="@style/TextAppearance.Textsend.Hint" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_segment_track"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/langZh"
+                style="@style/Widget.Textsend.Segment"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:text="@string/settings_language_zh" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/langEn"
+                style="@style/Widget.Textsend.Segment"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:text="@string/settings_language_en" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:text="@string/settings_theme"
             android:textAppearance="@style/TextAppearance.Textsend.SettingLabel" />
 

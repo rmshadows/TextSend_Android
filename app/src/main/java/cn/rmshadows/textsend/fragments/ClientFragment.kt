@@ -22,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import cn.rmshadows.textsend.ButtonFeel
+import cn.rmshadows.textsend.Lang
 import cn.rmshadows.textsend.KeepAlive
 import cn.rmshadows.textsend.LanAuth
 import cn.rmshadows.textsend.LanDiscover
@@ -77,7 +78,7 @@ class ClientFragment : Fragment() {
                         }
                     }
                     if (_binding != null) {
-                        binding.buttonConnect.text = if (it.connectionStat == -2) "正在连接..." else "连接"
+                        binding.buttonConnect.text = if (it.connectionStat == -2) Lang.s(R.string.L_connecting) else Lang.s(R.string.L_connect)
                     }
                 }
             }
@@ -320,7 +321,7 @@ class ClientFragment : Fragment() {
             "${peer.name}  ${peer.host}:${peer.tcpPort}"
         }
         val sas = authSasByHost[peer.host] ?: authSasByHost[normalizePeerHost(peer.host)]
-        btn.text = if (sas.isNullOrBlank()) base else "$base\n核对 $sas · 再点取消"
+        btn.text = if (sas.isNullOrBlank()) base else "$base\n" + Lang.s(R.string.L_check_1_s_tap_again_to_cancel, sas)
         btn.isAllCaps = false
         btn.cornerRadius = 0
         btn.insetTop = 0
@@ -533,9 +534,9 @@ class ClientFragment : Fragment() {
             return
         }
         AlertDialog.Builder(requireContext())
-            .setTitle("还在冷却")
-            .setMessage("对方刚刚拒绝了授权，大约还有 $waitSec 秒可以再点这个设备。")
-            .setPositiveButton("知道了", null)
+            .setTitle(Lang.s(R.string.L_still_cooling_down))
+            .setMessage(Lang.s(R.string.L_access_was_just_denied_you_can_tap_t, waitSec))
+            .setPositiveButton(Lang.s(R.string.L_ok_2), null)
             .show()
     }
 
@@ -544,17 +545,17 @@ class ClientFragment : Fragment() {
             return
         }
         AlertDialog.Builder(requireContext())
-            .setTitle("授权被拒绝")
-            .setMessage(message)
-            .setPositiveButton("知道了", null)
+            .setTitle(Lang.s(R.string.L_access_denied))
+            .setMessage(Lang.user(message))
+            .setPositiveButton(Lang.s(R.string.L_ok_2), null)
             .show()
     }
 
     private fun showToast(text: String) {
         if (toast == null) {
-            toast = Toast.makeText(this.context, text, Toast.LENGTH_LONG)
+            toast = Toast.makeText(this.context, Lang.user(text), Toast.LENGTH_LONG)
         } else {
-            toast?.setText(text)
+            toast?.setText(Lang.user(text))
         }
         toast?.show()
     }

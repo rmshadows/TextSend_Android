@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
             return@registerForActivityResult
         }
         if (!granted) {
-            Toast.makeText(this, "没有读取音频的权限，分享的录音加不进来", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Lang.user("没有读取音频的权限，分享的录音加不进来"), Toast.LENGTH_SHORT).show()
             return@registerForActivityResult
         }
         enqueueShare(job, asked = true)
@@ -152,7 +152,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun enqueueShare(job: ShareJob, asked: Boolean) {
         val app = applicationContext
-        Toast.makeText(this, "正在加入待发…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, Lang.user("正在加入待发…"), Toast.LENGTH_SHORT).show()
         Thread({
             var added = 0
             var overflow = false
@@ -187,15 +187,11 @@ class MainActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 if (a == 0 && !over) {
-                    Toast.makeText(
-                        this,
-                        if (folder != null) "无法读取分享的文件夹" else "无法读取分享的文件",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(this, Lang.user(if (folder != null) "无法读取分享的文件夹" else "无法读取分享的文件"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 if (over) {
-                    Toast.makeText(this, "待发最多 ${Protocol.FILE_BATCH_MAX} 个", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, Lang.user("待发最多 ${Protocol.FILE_BATCH_MAX} 个"), Toast.LENGTH_SHORT).show()
                 }
                 val connected = sessionAlive() || viewModel.uiState.value.isClientConnected
                 val msg = when {
@@ -205,7 +201,7 @@ class MainActivity : AppCompatActivity() {
                     connected -> getString(R.string.messager_share_added_connected) + "（+$a）"
                     else -> getString(R.string.messager_share_added) + "（+$a）"
                 }
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, Lang.user(msg), Toast.LENGTH_SHORT).show()
             }
         }, "ts-share-ingest").start()
     }

@@ -43,6 +43,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import cn.rmshadows.textsend.ButtonFeel
+import cn.rmshadows.textsend.Lang
 import cn.rmshadows.textsend.FileTransfer
 import cn.rmshadows.textsend.FixedListAdapter
 import cn.rmshadows.textsend.LanAuthGate
@@ -95,7 +96,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                 val pct = if (total > 0) ((done * 1000L) / total).toInt().coerceIn(0, 1000) else 0
                 b.webFileProgress.progress = pct
                 val shown = if (total > 0) ((done * 100L) / total).toInt().coerceIn(0, 100) else 0
-                b.webFileMeta.text = "收  $shown%"
+                b.webFileMeta.text = Lang.s(R.string.L_in_1_s, shown)
             }
         }
 
@@ -104,7 +105,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             act.runOnUiThread {
                 hideWebFileBar()
                 if (name.isNotBlank()) {
-                    Toast.makeText(context, "已保存 $name", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, Lang.user("已保存 $name"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -117,7 +118,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                     err.contains("已取消") -> "已取消"
                     else -> "接收失败 $name: $err"
                 }
-                Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Lang.user(tip), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -185,7 +186,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                     if (it.listenError.isNotEmpty()) {
                         val ctx = context
                         if (ctx != null) {
-                            Toast.makeText(ctx, it.listenError, Toast.LENGTH_LONG).show()
+                            Toast.makeText(ctx, Lang.user(it.listenError), Toast.LENGTH_LONG).show()
                             viewModel.update(null, null, null, null, null, null, null, null, "")
                         }
                     }
@@ -208,10 +209,10 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                     // 更新切换按钮
                     if (it.serverRunning) {
                         binding.serverStartBtn.setText(R.string.server_stop_btn)
-                        binding.multiClientBtn.text = "前往消息界面/" + it.clientCount.toString()
+                        binding.multiClientBtn.text = Lang.s(R.string.L_messages) + it.clientCount.toString()
                     } else if (WebHost.isRunning()) {
                         binding.serverStartBtn.setText(R.string.server_start_btn)
-                        binding.multiClientBtn.text = "前往消息界面/网页"
+                        binding.multiClientBtn.text = Lang.s(R.string.L_messages_web)
                     } else {
                         binding.serverStartBtn.setText(R.string.server_start_btn)
                         // 不在运行才会显示切换模式
@@ -222,7 +223,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                         }
                     }
                     // 更新下拉框
-                    binding.showPortTextView.text = "端口 ${it.serverListenPort}"
+                    binding.showPortTextView.text = Lang.s(R.string.L_port_1_s, it.serverListenPort)
                     if (it.serverRunning && it.pin.isNotEmpty()) {
                         binding.pinButton.visibility = View.VISIBLE
                         binding.pinButton.text = pinLabel(it.pin, it.pinRemainSec)
@@ -336,7 +337,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         binding.webFileCancel.setOnClickListener {
             WebInbox.abortActive()
             hideWebFileBar()
-            Toast.makeText(context, "已取消", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("已取消"), Toast.LENGTH_SHORT).show()
         }
 
         binding.serverStartBtn.setOnClickListener {
@@ -420,7 +421,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             if (_binding != null) {
                 updateSessionButton(viewModel.uiState.value.serverRunning)
                 if (!viewModel.uiState.value.serverRunning && WebHost.isRunning()) {
-                    binding.multiClientBtn.text = "前往消息界面/网页"
+                    binding.multiClientBtn.text = Lang.s(R.string.L_messages_web)
                 }
             }
         }
@@ -621,7 +622,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
     }
 
     private fun buildAuthRow(item: LanAuthGate.PendingItem): LinearLayout {
-        val hostLine = if (item.sas.isBlank()) item.host else "${item.host}  ·  核对 ${item.sas}"
+        val hostLine = if (item.sas.isBlank()) item.host else "${item.host}  ·  " + Lang.s(R.string.L_check_1_s, item.sas)
         return deviceCard(
             item.name, hostLine,
             getString(R.string.server_auth_keys_line),
@@ -641,7 +642,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
 
     private fun buildWebRow(index: Int, host: String): LinearLayout {
         return deviceCard(
-            "网页 ${WebHost.currentWay()}",
+            Lang.s(R.string.L_web_1_s, WebHost.currentWay()),
             host,
             getString(R.string.server_web_keys_line),
             listOf(
@@ -652,7 +653,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                 },
                 reviewButton(getString(R.string.server_auth_blacklist), false, "B") {
                     SendPrefs.addWebBlacklist(host)
-                    Toast.makeText(context, "已拉黑并踢下线 $host", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, Lang.user("已拉黑并踢下线 $host"), Toast.LENGTH_SHORT).show()
                     sessionSig = ""
                     updateSessionButton(true)
                 }
@@ -719,7 +720,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             "block" -> {
                 if (target.webIndex >= 0) {
                     SendPrefs.addWebBlacklist(target.host)
-                    Toast.makeText(context, "已拉黑并踢下线 ${target.host}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, Lang.user("已拉黑并踢下线 ${target.host}"), Toast.LENGTH_SHORT).show()
                     sessionSig = ""
                     updateSessionButton(true)
                 } else if (target.pending) {
@@ -903,18 +904,38 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
     }
 
     private fun showCopyToast(text: String) {
-        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, Lang.user(text), Toast.LENGTH_SHORT).show()
     }
 
     /**
      * 更新下拉框列表
      */
     private fun updateSpinnerAdapter(linkedList: LinkedList<String>): ArrayAdapter<String> {
-        return ArrayAdapter(
+        return object : ArrayAdapter<String>(
             requireContext(),
             R.layout.item_ip_dropdown,
             linkedList
-        )
+        ) {
+            private fun label(raw: String): String {
+                return if (raw == viewModel.CUSTOM_INPUT_FLAG) {
+                    Lang.s(R.string.L_enter_manually)
+                } else {
+                    raw
+                }
+            }
+
+            override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                val view = super.getView(position, convertView, parent)
+                (view as? android.widget.TextView)?.text = label(getItem(position) ?: "")
+                return view
+            }
+
+            override fun getDropDownView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup): android.view.View {
+                val view = super.getDropDownView(position, convertView, parent)
+                (view as? android.widget.TextView)?.text = label(getItem(position) ?: "")
+                return view
+            }
+        }
     }
 
     /**
@@ -988,9 +1009,9 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             paintWay(wayB, webWay == 'B')
             paintWay(wayC, webWay == 'C')
             hint.text = when (webWay) {
-                'A' -> "明文，靠扫码令牌。不要传密码。"
-                'C' -> "HTTPS，正文仍加密。根证书可选，不装时浏览器会提示不受信任。"
-                else -> "正文加密。三档同时只开一个。"
+                'A' -> Lang.s(R.string.L_plain_text_scan_token_do_not_send_pa)
+                'C' -> Lang.s(R.string.L_https_the_body_stays_encrypted_the_r)
+                else -> Lang.s(R.string.L_encrypted_body_only_one_of_a_b_or_c_)
             }
             caBtn.visibility = if (webWay == 'C') View.VISIBLE else View.GONE
         }
@@ -1009,9 +1030,9 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             }
             ways.addView(view)
         }
-        chip(wayA, "A 明文", 'A')
-        chip(wayB, "B 加密", 'B')
-        chip(wayC, "C 证书", 'C')
+        chip(wayA, Lang.s(R.string.L_a_plain), 'A')
+        chip(wayB, Lang.s(R.string.L_b_encrypted), 'B')
+        chip(wayC, Lang.s(R.string.L_c_cert), 'C')
         paintWays()
         hint.setPadding(0, pad, 0, pad)
         state.setPadding(0, gap, 0, 0)
@@ -1034,14 +1055,18 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             }
             val left = WebHost.shortCodeRemainSec()
             shortCode.visibility = View.VISIBLE
-            shortCode.text = if (left < 0) "网页短码  $code" else "网页短码  $code   ${left}s"
+            shortCode.text = if (left < 0) {
+                Lang.s(R.string.L_web_code_1_s, code)
+            } else {
+                Lang.s(R.string.L_web_code_1_s_2_ss, code, left)
+            }
         }
         fun refresh() {
             WebHost.maybeRotateShortCode()
             paintShortCode()
             val lan = lanUrl()
             if (lan == null) {
-                state.text = "未启动。ts:// 不受影响。"
+                state.text = Lang.s(R.string.L_not_running_ts_is_unchanged)
                 urlView.text = ""
                 urlView.visibility = View.GONE
                 if (shownQr != null) {
@@ -1058,22 +1083,23 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             urlView.visibility = View.VISIBLE
             if (bounced == null) {
                 val why = WebBounce.validateBase(SendPrefs.getWebBounceBase()) ?: "跳转页地址无效"
-                state.text = "$why。二维码暂停，链接在二维码下方"
+                state.text = Lang.user(why) + Lang.s(R.string.L_qr_paused_the_link_is_under_the_code)
                 if (shownQr != null) {
                     shownQr = null
                     qr.setImageDrawable(ResourcesCompat.getDrawable(resources, R.mipmap.ic_textsend, null))
                 }
                 return
             }
-            val via = if (SendPrefs.isWebBounceEnabled() && url != lan) "  ·  经公网跳转" else ""
-            state.text = "网页 ${WebHost.currentWay()}  0.0.0.0:${WebHost.port()}  ·  浏览器 ${WebHost.listenerCount()}$via"
+            val via = if (SendPrefs.isWebBounceEnabled() && url != lan) Lang.s(R.string.L_via_public_link) else ""
+            state.text = Lang.s(R.string.L_web) + "${WebHost.currentWay()}  0.0.0.0:${WebHost.port()}" +
+                Lang.s(R.string.L_browsers) + "${WebHost.listenerCount()}$via"
             if (url != shownQr) {
                 shownQr = url
                 qr.setImageBitmap(generateQRCode(url))
             }
         }
         val power = MaterialButton(ctx)
-        power.text = if (WebHost.isRunning()) "停止" else "启动"
+        power.text = if (WebHost.isRunning()) Lang.s(R.string.L_stop) else Lang.s(R.string.L_start)
         power.isAllCaps = false
         power.cornerRadius = (10 * density).toInt()
         power.layoutParams = LinearLayout.LayoutParams(
@@ -1082,7 +1108,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         power.setOnClickListener {
             if (WebHost.isRunning()) {
                 WebHost.stop()
-                power.text = "启动"
+                power.text = Lang.s(R.string.L_start)
                 refresh()
                 return@setOnClickListener
             }
@@ -1094,16 +1120,16 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             }
             val err = WebHost.start(ctx, p, webWay)
             if (err != null) {
-                Toast.makeText(ctx, err, Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, Lang.user(err), Toast.LENGTH_LONG).show()
             } else {
-                power.text = "停止"
+                power.text = Lang.s(R.string.L_stop)
                 if (stoppedApp) {
                     Toast.makeText(ctx, R.string.server_exclusive_stopped_app, Toast.LENGTH_SHORT).show()
                 }
             }
             refresh()
         }
-        caBtn.text = "根证书"
+        caBtn.text = Lang.s(R.string.L_root_cert)
         caBtn.isAllCaps = false
         caBtn.cornerRadius = (10 * density).toInt()
         caBtn.layoutParams = LinearLayout.LayoutParams(
@@ -1115,12 +1141,12 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         caBtn.strokeColor = ColorStateList.valueOf(primary)
         caBtn.setOnClickListener {
             if (!WebHost.isRunning() || WebHost.currentWay() != 'C') {
-                Toast.makeText(ctx, "先用 C 档启动", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.user("先用 C 档启动"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val file = WebHost.caCertFile()
             if (file == null || !file.isFile) {
-                Toast.makeText(ctx, "还没有根证书", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.user("还没有根证书"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             try {
@@ -1131,22 +1157,22 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                     putExtra(Intent.EXTRA_SUBJECT, "textsend-ca.crt")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                ctx.startActivity(Intent.createChooser(share, "根证书"))
+                ctx.startActivity(Intent.createChooser(share, Lang.s(R.string.L_root_cert)))
             } catch (_: Exception) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("ca", file.absolutePath))
-                Toast.makeText(ctx, "已复制根证书路径", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.user("已复制根证书路径"), Toast.LENGTH_SHORT).show()
             }
         }
         paintWays()
-        linkBtn.text = "复制链接"
+        linkBtn.text = Lang.s(R.string.L_copy_link)
         linkBtn.isAllCaps = false
         linkBtn.cornerRadius = (10 * density).toInt()
         linkBtn.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, btnH
         ).apply { topMargin = gap }
         val linkHint = TextView(ctx)
-        linkHint.text = "短按复制。按住后变成「浏览器」，手指还在按钮上松开才打开，滑出取消。"
+        linkHint.text = Lang.s(R.string.L_tap_to_copy_hold_until_it_says_brows)
         linkHint.setPadding(0, gap, 0, 0)
         val normalBg = ColorStateList.valueOf(Color.TRANSPARENT)
         val normalText = primary
@@ -1162,7 +1188,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                 return@Runnable
             }
             armed = true
-            linkBtn.text = "浏览器"
+            linkBtn.text = Lang.s(R.string.L_browser)
             linkBtn.backgroundTintList = ColorStateList.valueOf(secondary)
             linkBtn.setTextColor(onSecondary)
             linkBtn.strokeWidth = 0
@@ -1176,7 +1202,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             tracking = false
             armed = false
             linkBtn.isPressed = false
-            linkBtn.text = "复制链接"
+            linkBtn.text = Lang.s(R.string.L_copy_link)
             linkBtn.backgroundTintList = normalBg
             linkBtn.setTextColor(normalText)
             linkBtn.strokeWidth = (1.5f * density).toInt().coerceAtLeast(2)
@@ -1192,23 +1218,23 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         fun copyOrNeedStart() {
             val url = shownLink()
             if (url == null) {
-                Toast.makeText(ctx, "先启动，再复制链接", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.user("先启动，再复制链接"), Toast.LENGTH_SHORT).show()
                 return
             }
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("textsend", url))
-            Toast.makeText(ctx, "已复制链接", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Lang.user("已复制链接"), Toast.LENGTH_SHORT).show()
         }
         fun openOrNeedStart() {
             val url = shownLink()
             if (url == null) {
-                Toast.makeText(ctx, "先启动，再打开链接", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.user("先启动，再打开链接"), Toast.LENGTH_SHORT).show()
                 return
             }
             try {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             } catch (_: Exception) {
-                Toast.makeText(ctx, "打不开浏览器", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Lang.user("打不开浏览器"), Toast.LENGTH_SHORT).show()
             }
         }
         linkBtn.setOnTouchListener { _, e ->
@@ -1275,7 +1301,11 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         }
         refresh()
         fitScroll()
-        val dialog = AlertDialog.Builder(ctx).setTitle("兼容模式").setView(scroll).setPositiveButton("关闭", null).create()
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle(Lang.s(R.string.L_web_2))
+            .setView(scroll)
+            .setPositiveButton(Lang.s(R.string.L_close), null)
+            .create()
         val webTick = Handler(Looper.getMainLooper())
         val webRun = object : Runnable {
             override fun run() {

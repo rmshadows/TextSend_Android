@@ -38,6 +38,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import cn.rmshadows.textsend.FileTransfer
+import cn.rmshadows.textsend.Lang
 import cn.rmshadows.textsend.LanAuthGate
 import cn.rmshadows.textsend.SendPrefs
 import cn.rmshadows.textsend.WebHost
@@ -132,7 +133,7 @@ class MessengerFragment : Fragment() {
         if (hasGalleryAccess()) {
             startGallery()
         } else {
-            Toast.makeText(context, "需要相册权限才能多选图片", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("需要相册权限才能多选图片"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -214,10 +215,10 @@ class MessengerFragment : Fragment() {
 
         binding.buttonClearPending.setOnClickListener {
             if (!FileTransfer.clearPending()) {
-                Toast.makeText(context, "发送中不能清空", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Lang.user("发送中不能清空"), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            Toast.makeText(context, "已清空待发列表", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("已清空待发列表"), Toast.LENGTH_SHORT).show()
         }
 
         binding.sessionButton.setOnClickListener { showPeople() }
@@ -227,7 +228,7 @@ class MessengerFragment : Fragment() {
         binding.buttonSend.setOnClickListener {
             if (FileTransfer.pendingCount() > 0) {
                 if (fileLoopRunning) {
-                    Toast.makeText(context, "正在发送文件", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, Lang.user("正在发送文件"), Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 startFileLoop()
@@ -311,8 +312,8 @@ class MessengerFragment : Fragment() {
             TsServer.cancelFilesCurrent()
             WebInbox.abortActive()
             if (fileLoopRunning) {
-                _binding?.filePercent?.text = "取消中"
-                _binding?.fileMeta?.text = "正在停止…"
+                _binding?.filePercent?.text = Lang.s(R.string.L_cancelling)
+                _binding?.fileMeta?.text = Lang.s(R.string.L_stopping)
             } else {
                 finishCancelUi()
             }
@@ -481,7 +482,7 @@ class MessengerFragment : Fragment() {
 
     private fun enqueueLocalDirs(paths: List<String>) {
         val app = requireContext().applicationContext
-        Toast.makeText(app, "正在扫描文件夹…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(app, Lang.user("正在扫描文件夹…"), Toast.LENGTH_SHORT).show()
         Thread({
             var name = ""
             var added = 0
@@ -503,14 +504,10 @@ class MessengerFragment : Fragment() {
                     return@runOnUiThread
                 }
                 if (added == 0) {
-                    Toast.makeText(app, "文件夹是空的或无法读取", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(app, Lang.user("文件夹是空的或无法读取"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
-                Toast.makeText(
-                    app,
-                    "已加入文件夹 $name（$added 个文件），点发送才传",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(app, Lang.user("已加入文件夹 $name（$added 个文件），点发送才传"), Toast.LENGTH_SHORT).show()
                 refreshPendingList()
             }
         }, "ts-ingest-local").start()
@@ -524,7 +521,7 @@ class MessengerFragment : Fragment() {
             )
         } catch (_: Exception) {
         }
-        Toast.makeText(app, "正在扫描文件夹…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(app, Lang.user("正在扫描文件夹…"), Toast.LENGTH_SHORT).show()
         Thread({
             val (treeName, added) = try {
                 FileTransfer.ingestSharedFolder(app, uri)
@@ -537,14 +534,10 @@ class MessengerFragment : Fragment() {
                     return@runOnUiThread
                 }
                 if (added == 0) {
-                    Toast.makeText(app, "文件夹是空的或无法读取", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(app, Lang.user("文件夹是空的或无法读取"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
-                Toast.makeText(
-                    app,
-                    "已加入文件夹 $treeName（$added 个文件），点发送才传",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(app, Lang.user("已加入文件夹 $treeName（$added 个文件），点发送才传"), Toast.LENGTH_SHORT).show()
                 refreshPendingList()
             }
         }, "ts-ingest-tree").start()
@@ -568,7 +561,7 @@ class MessengerFragment : Fragment() {
             } catch (_: Exception) {
             }
         }
-        Toast.makeText(app, "正在加入待发…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(app, Lang.user("正在加入待发…"), Toast.LENGTH_SHORT).show()
         Thread({
             var added = 0
             var overflow = false
@@ -597,13 +590,13 @@ class MessengerFragment : Fragment() {
                     return@runOnUiThread
                 }
                 if (a == 0 && !over) {
-                    Toast.makeText(app, "无法读取所选文件", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(app, Lang.user("无法读取所选文件"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 if (over) {
-                    Toast.makeText(app, "待发最多 ${Protocol.FILE_BATCH_MAX} 个", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(app, Lang.user("待发最多 ${Protocol.FILE_BATCH_MAX} 个"), Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(app, "已加入待发（+$a），点发送才传", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(app, Lang.user("已加入待发（+$a），点发送才传"), Toast.LENGTH_SHORT).show()
                 }
                 refreshPendingList()
             }
@@ -633,7 +626,7 @@ class MessengerFragment : Fragment() {
                 }
             row.findViewById<android.widget.ImageButton>(R.id.pendingRemove).setOnClickListener {
                 if (fileLoopRunning) {
-                    Toast.makeText(context, "发送中不能移除", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, Lang.user("发送中不能移除"), Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 FileTransfer.removeId(item.id)
@@ -827,7 +820,7 @@ class MessengerFragment : Fragment() {
             val pct = if (total > 0) ((done * 100L) / total).toInt().coerceIn(0, 100) else 0
             b.fileProgress.progress = pct * 10
             b.filePercent.text = "$pct%"
-            val dir = if (incoming) "收" else "发"
+            val dir = if (incoming) Lang.s(R.string.L_in) else Lang.s(R.string.L_out)
             val xy = if (of > 1 && seq > 0) "  $seq/$of" else ""
             val spd = if (speedText.isNotEmpty()) "  ·  $speedText" else ""
             b.fileMeta.text = "$dir$xy$spd"
@@ -859,7 +852,7 @@ class MessengerFragment : Fragment() {
         val first = cancelUiDone.compareAndSet(false, true)
         hideFileBar()
         if (first) {
-            Toast.makeText(context, "已取消", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("已取消"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -870,14 +863,14 @@ class MessengerFragment : Fragment() {
                 cancelUiDone.set(true)
                 hideFileBar()
                 refreshPendingList()
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                Toast.makeText(context, Lang.user(msg), Toast.LENGTH_LONG).show()
                 return@runOnUiThread
             }
             if (msg == "对面已取消") {
                 cancelUiDone.set(true)
                 hideFileBar()
                 refreshPendingList()
-                Toast.makeText(context, "对面已取消", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Lang.user("对面已取消"), Toast.LENGTH_SHORT).show()
                 return@runOnUiThread
             }
             if (msg == "已取消" || cancelling.get()) {
@@ -891,14 +884,14 @@ class MessengerFragment : Fragment() {
             }
             refreshPendingList()
             val extra = if (where.isNullOrBlank()) "" else "\n$where"
-            Toast.makeText(context, msg + extra, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user(msg + extra), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun uiToast(msg: String) {
         val act = activity ?: return
         act.runOnUiThread {
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user(msg), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -925,7 +918,7 @@ class MessengerFragment : Fragment() {
                     tsviewModel.cleanEditText()
                 }
             } else if (err != null) {
-                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, Lang.user(err), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -949,7 +942,7 @@ class MessengerFragment : Fragment() {
             KeepAlive.sessionActive = false
         }
         if (remote) {
-            Toast.makeText(context, "Disconnect.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Lang.user("Disconnect."), Toast.LENGTH_SHORT).show()
         }
         val nav = findNavController()
         if (nav.currentDestination?.id == R.id.messengerFragment) {
@@ -1106,7 +1099,7 @@ class MessengerFragment : Fragment() {
         } else {
             for (item in pending) {
                 val title = item.name.ifBlank { item.host }
-                val hostLine = if (item.sas.isBlank()) item.host else "${item.host}  ·  核对 ${item.sas}"
+                val hostLine = if (item.sas.isBlank()) item.host else "${item.host}  ·  " + Lang.s(R.string.L_check_1_s, item.sas)
                 box.addView(
                     peopleCard(
                         title,
@@ -1147,7 +1140,7 @@ class MessengerFragment : Fragment() {
                         peopleAction(getString(R.string.server_auth_blacklist)) {
                             LanAuthGate.addBlacklist(c.host)
                             TsServer.kickHostCurrent(c.host)
-                            Toast.makeText(context, "已拉黑并踢下线 ${c.host}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, Lang.user("已拉黑并踢下线 ${c.host}"), Toast.LENGTH_SHORT).show()
                             refreshPeopleButton()
                             fillPeople()
                         }
@@ -1158,7 +1151,7 @@ class MessengerFragment : Fragment() {
         web.forEachIndexed { index, host ->
             box.addView(
                 peopleCard(
-                    "网页 ${WebHost.currentWay()}",
+                    Lang.s(R.string.L_web_1_s, WebHost.currentWay()),
                     host,
                     listOf(
                         peopleAction(getString(R.string.server_kick)) {
@@ -1168,7 +1161,7 @@ class MessengerFragment : Fragment() {
                         },
                         peopleAction(getString(R.string.server_auth_blacklist)) {
                             SendPrefs.addWebBlacklist(host)
-                            Toast.makeText(context, "已拉黑并踢下线 $host", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, Lang.user("已拉黑并踢下线 $host"), Toast.LENGTH_SHORT).show()
                             refreshPeopleButton()
                             fillPeople()
                         }

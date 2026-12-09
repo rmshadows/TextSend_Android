@@ -66,11 +66,7 @@ object ReceiveFolder {
     }) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("path", folder.absolutePath))
-        Toast.makeText(
-            context,
-            context.getString(R.string.settings_inbox_copied, folder.absolutePath),
-            Toast.LENGTH_LONG
-        ).show()
+        Toast.makeText(context, context.getString(R.string.settings_inbox_copied, folder.absolutePath), Toast.LENGTH_LONG).show()
     }
 
     fun delete(file: File): Boolean {

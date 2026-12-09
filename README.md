@@ -2,14 +2,13 @@
 
  - 手机、电脑文字互传、手机与手机之间文字互传。
  - 安卓版本：8.0+
- - 当前版本：5.0.16
+ - 当前版本：5.0.17
 
  ### 传送门
 
  - **Desktop**：[GitHub](https://github.com/rmshadows/TextSend_Desktop) · [Gitee](https://gitee.com/rmshadows/TextSend_Desktop)
  - **Android**：[GitHub](https://github.com/rmshadows/TextSend_Android) · [Gitee](https://gitee.com/rmshadows/TextSend_Android)
  - **uTools**：[GitHub](https://github.com/rmshadows/TextSend_Utool)
- - **iOS / 网页桥（Web）**：[GitHub](https://github.com/rmshadows/Textsend_ios)（计划中；手机用浏览器扫电脑网页桥，非原生 App）
 
 >注意：说明文档虽然是旧的，但是大致用法没变。
 
@@ -118,6 +117,9 @@ adb logcat -v time -s "==>>APP DEBUG<<==" Textsend
 ### 更新日志
 
 5.0.0 起为协议 v1（二进制帧 / AES-GCM / `ts://`），与旧 4.0.x JSON 协议不互通。
+
+- 2026.12.09——5.0.17
+  - 对齐电脑端界面语言：帮助、状态短句、报错提示、兼容模式窗口跟着「一般」里的中文 / English。默认中文，不跟随系统
 
 - 2026.12.06——5.0.16
   - 对齐电脑端：兼容模式可开网页短码进页（默认关，更换按秒，默认 180）；错码过多进网页黑名单；到点立刻换，不踢已进页
