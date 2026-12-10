@@ -173,7 +173,28 @@ jobs:
           echo "ANDROID_KEYSTORE_FILE=${ANDROID_KEYSTORE_FILE:-<empty>}"
           echo "signing env alias set=$([ -n "${ANDROID_KEY_ALIAS}" ] && echo yes || echo no)"
           ./gradlew --stop || true
-          ./gradlew assembleDebug assembleRelease bundleRelease --stacktrace
+          # 和电脑端同时打包时，Maven Central 常回 429。先错开几秒，失败再退避重试。
+          jitter=$((RANDOM % 30))
+          echo "CI 上先等 ${jitter}s，错开同时下载"
+          sleep "$jitter"
+          attempt=1
+          max=6
+          wait=20
+          while true; do
+            if ./gradlew assembleDebug assembleRelease bundleRelease --stacktrace; then
+              break
+            fi
+            if (( attempt >= max )); then
+              echo "Gradle 连续失败 ${max} 次。若日志是 HTTP 429，是中央仓库限流，过一会儿重跑这次 Action。" >&2
+              exit 1
+            fi
+            echo "Gradle 失败（第 ${attempt}/${max} 次），${wait}s 后重试…" >&2
+            sleep "$wait"
+            attempt=$((attempt + 1))
+            if (( wait < 120 )); then
+              wait=$((wait * 2))
+            fi
+          done
           shopt -s nullglob
           aabs=(app/build/outputs/bundle/release/*.aab)
           if [[ ${#aabs[@]} -ne 1 ]]; then
