@@ -1,6 +1,9 @@
 package cn.rmshadows.textsend
 
 import android.content.Context
+import android.content.res.Configuration
+import android.os.LocaleList
+import androidx.appcompat.app.AppCompatDelegate
 
 /**
  * 界面短句。中文和英文在 res/values/strings.xml 与 values-en，键以 L_ 开头。
@@ -15,8 +18,18 @@ object Lang {
 
     @JvmStatic
     fun s(id: Int, vararg args: Any?): String {
-        val ctx = app ?: return ""
+        val ctx = localized() ?: return ""
         return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+    }
+
+    /** 布局用的是界面上下文，能跟上语言。这里补上同一套语言，否则端口这类短句会停在中文。 */
+    private fun localized(): Context? {
+        val base = app ?: return null
+        val tags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        if (tags.isEmpty()) return base
+        val config = Configuration(base.resources.configuration)
+        config.setLocales(LocaleList.forLanguageTags(tags))
+        return base.createConfigurationContext(config)
     }
 
     /** 动态句子。对不上就原样返回。中文界面直接显示协议原文。 */

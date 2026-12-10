@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Textsend</string>
     <string name="app_name_full">Textsend for Android</string>
-    <string name="app_version">5.0.17</string>
+    <string name="app_version">5.0.18</string>
     <string name="app_Author">Ryan Yim</string>
     <string name="app_License">GPLv3</string>
     <string name="github">https://github.com/rmshadows/TextSend_Android</string>
@@ -14,7 +14,7 @@
     <string name="client_fragment_label">Textsend client</string>
     <string name="server_fragment_label">Textsend server</string>
     <string name="message_fragment_label">Textsend for Android</string>
-    <string name="qrcode_fragment_label">Textsend QR Code</string>
+    <string name="qrcode_fragment_label">Scan QR code</string>
     <string name="client_hint">Enter IP, port, PIN, or the long key. You can paste a ts:// link. A scanned code fills this in (check that the IP is on the same network).</string>
     <string name="client_ip_addr_prefix">192.168.</string>
     <string name="client_ip_addr_hint">Computer IP</string>
@@ -384,4 +384,12 @@
     <string name="L_fmt_allowed">Allowed. Connecting to %1$s</string>
     <string name="L_fmt_web_pic">Picture from the web page, saved to Downloads/TextSend: %1$s</string>
     <string name="L_fmt_web_file">File from the web page, saved to Downloads/TextSend: %1$s</string>
+    <string name="L_web_port">Port</string>
+    <string name="L_switch_and_start">Switch and start</string>
+    <string name="L_refresh_session">Refresh</string>
+    <string name="L_qr_after_start">The QR appears after you start</string>
+    <string name="L_running_switch">Running %1$s (:%2$d). Starting here stops it.</string>
+    <string name="L_android_download">Android download</string>
+    <string name="L_scan_to_download">Scan to download</string>
+    <string name="L_hover_qr_hold">Hover or hold for a QR code · tap to open in a browser</string>
 </resources>

@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.text.SpannableString
+import android.text.TextUtils
 import android.text.style.RelativeSizeSpan
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +28,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -35,6 +37,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.widget.TextViewCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
@@ -948,7 +951,8 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         val density = resources.displayMetrics.density
         val pad = (12 * density).toInt()
         val gap = (6 * density).toInt()
-        val btnH = resources.getDimensionPixelSize(R.dimen.ts_btn)
+        val rowH = (32 * density).toInt()
+        val radius = (6 * density).toInt()
         val primary = themeColor(com.google.android.material.R.attr.colorPrimary)
         val onPrimary = themeColor(com.google.android.material.R.attr.colorOnPrimary)
         val secondary = themeColor(com.google.android.material.R.attr.colorSecondary)
@@ -961,13 +965,33 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         box.setPadding(pad, pad, pad, pad)
         val ways = LinearLayout(ctx)
         ways.orientation = LinearLayout.HORIZONTAL
+        ways.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
         val wayA = MaterialButton(ctx)
         val wayB = MaterialButton(ctx)
         val wayC = MaterialButton(ctx)
+        var afterWay: () -> Unit = {}
         val hint = TextView(ctx)
+        var starting = false
+        val webTick = Handler(Looper.getMainLooper())
         val port = EditText(ctx)
         port.inputType = InputType.TYPE_CLASS_NUMBER
         port.setText(if (WebHost.isRunning()) WebHost.port().toString() else WebHost.DEFAULT_PORT.toString())
+        port.gravity = android.view.Gravity.CENTER
+        port.setPadding(gap, 0, gap, 0)
+        port.minWidth = 0
+        port.minimumWidth = 0
+        port.minHeight = 0
+        port.minimumHeight = 0
+        port.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        port.includeFontPadding = false
+        val fieldBg = GradientDrawable()
+        fieldBg.cornerRadius = radius.toFloat()
+        fieldBg.setColor(Color.TRANSPARENT)
+        fieldBg.setStroke((density).toInt().coerceAtLeast(1), themeColor(R.attr.tsFieldStroke))
+        port.background = fieldBg
         val state = TextView(ctx)
         val urlView = TextView(ctx)
         urlView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -979,19 +1003,43 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         shortCode.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         shortCode.setPadding(0, gap, 0, 0)
         val linkBtn = MaterialButton(ctx)
+        val muted = themeColor(android.R.attr.textColorSecondary)
+        hint.setTextColor(muted)
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        val qrBox = FrameLayout(ctx)
+        qrBox.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = gap }
+        val qrText = TextView(ctx)
+        qrText.gravity = android.view.Gravity.CENTER
+        qrText.setTextColor(muted)
+        qrText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        qrText.setPadding(gap, gap, gap, gap)
+        qrText.text = Lang.s(R.string.L_qr_after_start)
         val qr = ImageView(ctx)
         qr.scaleType = ImageView.ScaleType.FIT_CENTER
+        qr.visibility = View.GONE
         val screenH = resources.displayMetrics.heightPixels
         val qrRoom = (screenH * 0.62f - 230 * density).toInt()
         val qrSize = (196 * density).toInt().coerceAtMost(qrRoom.coerceAtLeast((140 * density).toInt()))
-        qr.layoutParams = LinearLayout.LayoutParams(qrSize, qrSize).apply {
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
-            topMargin = gap
-        }
+        qr.layoutParams = FrameLayout.LayoutParams(qrSize, qrSize, android.view.Gravity.CENTER)
+        qrBox.addView(qrText, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.CENTER
+        ))
+        qrBox.addView(qr)
         fun paintWay(button: MaterialButton, on: Boolean) {
-            button.cornerRadius = (10 * density).toInt()
+            button.cornerRadius = radius
             button.insetTop = 0
             button.insetBottom = 0
+            button.minWidth = 0
+            button.minimumWidth = 0
+            button.minHeight = 0
+            button.minimumHeight = 0
+            val side = (8 * density).toInt()
+            button.setPadding(side, 0, side, 0)
             if (on) {
                 button.backgroundTintList = ColorStateList.valueOf(primary)
                 button.setTextColor(onPrimary)
@@ -999,7 +1047,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             } else {
                 button.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
                 button.setTextColor(primary)
-                button.strokeWidth = (1.5f * density).toInt().coerceAtLeast(2)
+                button.strokeWidth = (density).toInt().coerceAtLeast(1)
                 button.strokeColor = ColorStateList.valueOf(primary)
             }
         }
@@ -1015,18 +1063,38 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             }
             caBtn.visibility = if (webWay == 'C') View.VISIBLE else View.GONE
         }
+        fun slim(view: MaterialButton) {
+            view.isAllCaps = false
+            view.gravity = android.view.Gravity.CENTER
+            view.maxLines = 1
+            view.ellipsize = TextUtils.TruncateAt.END
+            view.minWidth = 0
+            view.minimumWidth = 0
+            view.minHeight = 0
+            view.minimumHeight = 0
+            view.insetTop = 0
+            view.insetBottom = 0
+            view.cornerRadius = radius
+            view.includeFontPadding = false
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            val side = (8 * density).toInt()
+            view.setPadding(side, 0, side, 0)
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                view, 10, 13, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+        }
         fun chip(view: MaterialButton, label: String, mark: Char) {
             view.text = label
-            view.isAllCaps = false
-            view.minHeight = btnH
-            view.minimumHeight = btnH
-            view.layoutParams = LinearLayout.LayoutParams(0, btnH, 1f).apply {
-                marginStart = gap / 2
-                marginEnd = gap / 2
+            slim(view)
+            view.layoutParams = LinearLayout.LayoutParams(0, rowH, 1f).apply {
+                if (ways.childCount > 0) {
+                    marginStart = gap
+                }
             }
             view.setOnClickListener {
                 webWay = mark
                 paintWays()
+                afterWay()
             }
             ways.addView(view)
         }
@@ -1034,7 +1102,8 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         chip(wayB, Lang.s(R.string.L_b_encrypted), 'B')
         chip(wayC, Lang.s(R.string.L_c_cert), 'C')
         paintWays()
-        hint.setPadding(0, pad, 0, pad)
+        hint.setPadding(0, gap, 0, gap)
+        state.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         state.setPadding(0, gap, 0, 0)
         var shownQr: String? = null
         fun lanUrl(): String? {
@@ -1044,11 +1113,15 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             return WebHost.pageUrl(viewModel.uiState.value.preferIpAddr)
         }
         fun currentUrl(): String? {
+            if (!WebHost.isRunning() || WebHost.currentWay() != webWay) {
+                return null
+            }
             val lan = lanUrl() ?: return null
             return WebBounce.forQr(lan)
         }
         fun paintShortCode() {
-            val code = WebHost.currentShortCode()
+            val onThis = WebHost.isRunning() && WebHost.currentWay() == webWay
+            val code = if (onThis) WebHost.currentShortCode() else null
             if (code == null) {
                 shortCode.visibility = View.GONE
                 return
@@ -1061,18 +1134,78 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                 Lang.s(R.string.L_web_code_1_s_2_ss, code, left)
             }
         }
+        val power = MaterialButton(ctx)
+        val sessionBtn = MaterialButton(ctx)
+        fun hideQr(text: String) {
+            shownQr = null
+            if (qr.visibility == View.GONE && qrText.visibility == View.VISIBLE &&
+                qrText.text.toString() == text
+            ) {
+                return
+            }
+            qr.setImageDrawable(null)
+            qr.visibility = View.GONE
+            qrText.text = text
+            qrText.visibility = View.VISIBLE
+            val lp = qrBox.layoutParams
+            lp.height = LinearLayout.LayoutParams.WRAP_CONTENT
+            qrBox.minimumHeight = (40 * density).toInt()
+            qrBox.layoutParams = lp
+        }
+        fun showQr(url: String) {
+            qrText.visibility = View.GONE
+            qr.visibility = View.VISIBLE
+            val lp = qrBox.layoutParams
+            lp.height = qrSize
+            qrBox.minimumHeight = 0
+            qrBox.layoutParams = lp
+            if (url == shownQr) {
+                return
+            }
+            shownQr = url
+            try {
+                qr.setImageBitmap(generateQRCode(url))
+            } catch (_: Throwable) {
+                hideQr(Lang.s(R.string.L_qr_after_start))
+            }
+        }
+        fun paintPower() {
+            val running = WebHost.isRunning()
+            val active = if (running) WebHost.currentWay() else '\u0000'
+            val onThis = running && active == webWay
+            power.isEnabled = !starting
+            if (!starting) {
+                power.text = when {
+                    onThis -> Lang.s(R.string.L_stop)
+                    running -> Lang.s(R.string.L_switch_and_start)
+                    else -> Lang.s(R.string.L_start)
+                }
+            }
+            sessionBtn.isEnabled = onThis && !starting
+            sessionBtn.alpha = if (sessionBtn.isEnabled) 1f else 0.45f
+        }
         fun refresh() {
             WebHost.maybeRotateShortCode()
             paintShortCode()
-            val lan = lanUrl()
+            paintPower()
+            val running = WebHost.isRunning()
+            val active = if (running) WebHost.currentWay() else '\u0000'
+            val onThis = running && active == webWay
+            val lan = if (onThis) lanUrl() else null
             if (lan == null) {
-                state.text = Lang.s(R.string.L_not_running_ts_is_unchanged)
+                val placeholder = when {
+                    onThis -> Lang.s(R.string.L_web_session_expired)
+                    running -> Lang.s(R.string.L_running_switch, active.toString(), WebHost.port())
+                    else -> Lang.s(R.string.L_qr_after_start)
+                }
+                state.text = when {
+                    onThis -> Lang.s(R.string.L_web_session_expired)
+                    running -> Lang.s(R.string.L_running_switch, active.toString(), WebHost.port())
+                    else -> Lang.s(R.string.L_not_running_ts_is_unchanged)
+                }
                 urlView.text = ""
                 urlView.visibility = View.GONE
-                if (shownQr != null) {
-                    shownQr = null
-                    qr.setImageDrawable(ResourcesCompat.getDrawable(resources, R.mipmap.ic_textsend, null))
-                }
+                hideQr(placeholder)
                 return
             }
             val bounced = WebBounce.forQr(lan)
@@ -1084,60 +1217,106 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             if (bounced == null) {
                 val why = WebBounce.validateBase(SendPrefs.getWebBounceBase()) ?: "跳转页地址无效"
                 state.text = Lang.user(why) + Lang.s(R.string.L_qr_paused_the_link_is_under_the_code)
-                if (shownQr != null) {
-                    shownQr = null
-                    qr.setImageDrawable(ResourcesCompat.getDrawable(resources, R.mipmap.ic_textsend, null))
-                }
+                hideQr(Lang.s(R.string.L_qr_paused_the_link_is_under_the_code).trimStart('。'))
                 return
             }
             val via = if (SendPrefs.isWebBounceEnabled() && url != lan) Lang.s(R.string.L_via_public_link) else ""
             state.text = Lang.s(R.string.L_web) + "${WebHost.currentWay()}  0.0.0.0:${WebHost.port()}" +
                 Lang.s(R.string.L_browsers) + "${WebHost.listenerCount()}$via"
-            if (url != shownQr) {
-                shownQr = url
-                qr.setImageBitmap(generateQRCode(url))
+            showQr(url)
+        }
+        afterWay = { refresh() }
+        fun barButton(view: MaterialButton, label: String) {
+            view.text = label
+            slim(view)
+            view.layoutParams = LinearLayout.LayoutParams(0, rowH, 1f).apply {
+                marginStart = gap
             }
         }
-        val power = MaterialButton(ctx)
-        power.text = if (WebHost.isRunning()) Lang.s(R.string.L_stop) else Lang.s(R.string.L_start)
-        power.isAllCaps = false
-        power.cornerRadius = (10 * density).toInt()
-        power.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, btnH
+        barButton(power, Lang.s(R.string.L_start))
+        barButton(sessionBtn, Lang.s(R.string.L_refresh_session))
+        sessionBtn.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+        sessionBtn.setTextColor(primary)
+        sessionBtn.strokeWidth = (density).toInt().coerceAtLeast(1)
+        sessionBtn.strokeColor = ColorStateList.valueOf(primary)
+        val portRow = LinearLayout(ctx)
+        portRow.orientation = LinearLayout.HORIZONTAL
+        portRow.gravity = android.view.Gravity.CENTER_VERTICAL
+        portRow.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = gap }
-        power.setOnClickListener {
-            if (WebHost.isRunning()) {
-                WebHost.stop()
-                power.text = Lang.s(R.string.L_start)
-                refresh()
-                return@setOnClickListener
+        val portLabel = TextView(ctx)
+        portLabel.text = Lang.s(R.string.L_web_port)
+        portLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        portLabel.setTextColor(themeColor(android.R.attr.textColorPrimary))
+        portLabel.setPadding(0, 0, gap, 0)
+        port.layoutParams = LinearLayout.LayoutParams((64 * density).toInt(), rowH)
+        portRow.addView(portLabel)
+        portRow.addView(port)
+        portRow.addView(power)
+        portRow.addView(sessionBtn)
+        fun begin(portNum: Int) {
+            if (starting) {
+                return
             }
-            val p = port.text.toString().toIntOrNull() ?: WebHost.DEFAULT_PORT
+            val way = webWay
             var stoppedApp = false
             if (SendPrefs.isWebAppExclusive() && viewModel.uiState.value.serverRunning) {
                 viewModel.stopServer(tsviewModel, viewModel)
                 stoppedApp = true
             }
-            val err = WebHost.start(ctx, p, webWay)
-            if (err != null) {
-                Toast.makeText(ctx, Lang.user(err), Toast.LENGTH_LONG).show()
-            } else {
-                power.text = Lang.s(R.string.L_stop)
-                if (stoppedApp) {
-                    Toast.makeText(ctx, R.string.server_exclusive_stopped_app, Toast.LENGTH_SHORT).show()
+            starting = true
+            paintPower()
+            Thread {
+                val err = try {
+                    WebHost.start(ctx, portNum, way)
+                } catch (t: Throwable) {
+                    t.message ?: "启动失败"
                 }
+                webTick.post {
+                    starting = false
+                    if (!isAdded) {
+                        return@post
+                    }
+                    if (err != null) {
+                        Toast.makeText(ctx, Lang.user(err), Toast.LENGTH_LONG).show()
+                    } else if (stoppedApp) {
+                        Toast.makeText(ctx, R.string.server_exclusive_stopped_app, Toast.LENGTH_SHORT).show()
+                    }
+                    refresh()
+                }
+            }.apply {
+                isDaemon = true
+                name = "web-host-start"
+            }.start()
+        }
+        power.setOnClickListener {
+            val running = WebHost.isRunning()
+            val onThis = running && WebHost.currentWay() == webWay
+            if (onThis) {
+                WebHost.stop()
+                refresh()
+                return@setOnClickListener
             }
+            val p = port.text.toString().toIntOrNull() ?: WebHost.DEFAULT_PORT
+            begin(p)
+        }
+        sessionBtn.setOnClickListener {
+            if (!WebHost.isRunning() || WebHost.currentWay() != webWay) {
+                return@setOnClickListener
+            }
+            WebHost.refreshSession()
             refresh()
         }
         caBtn.text = Lang.s(R.string.L_root_cert)
-        caBtn.isAllCaps = false
-        caBtn.cornerRadius = (10 * density).toInt()
+        slim(caBtn)
         caBtn.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, btnH
+            LinearLayout.LayoutParams.MATCH_PARENT, rowH
         ).apply { topMargin = gap }
         caBtn.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
         caBtn.setTextColor(primary)
-        caBtn.strokeWidth = (1.5f * density).toInt().coerceAtLeast(2)
+        caBtn.strokeWidth = (density).toInt().coerceAtLeast(1)
         caBtn.strokeColor = ColorStateList.valueOf(primary)
         caBtn.setOnClickListener {
             if (!WebHost.isRunning() || WebHost.currentWay() != 'C') {
@@ -1166,10 +1345,9 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         }
         paintWays()
         linkBtn.text = Lang.s(R.string.L_copy_link)
-        linkBtn.isAllCaps = false
-        linkBtn.cornerRadius = (10 * density).toInt()
+        slim(linkBtn)
         linkBtn.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, btnH
+            LinearLayout.LayoutParams.MATCH_PARENT, rowH
         ).apply { topMargin = gap }
         val linkHint = TextView(ctx)
         linkHint.text = Lang.s(R.string.L_tap_to_copy_hold_until_it_says_brows)
@@ -1178,7 +1356,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         val normalText = primary
         linkBtn.backgroundTintList = normalBg
         linkBtn.setTextColor(normalText)
-        linkBtn.strokeWidth = (1.5f * density).toInt().coerceAtLeast(2)
+        linkBtn.strokeWidth = (density).toInt().coerceAtLeast(1)
         linkBtn.strokeColor = ColorStateList.valueOf(primary)
         val slop = ViewConfiguration.get(ctx).scaledTouchSlop
         var tracking = false
@@ -1205,7 +1383,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             linkBtn.text = Lang.s(R.string.L_copy_link)
             linkBtn.backgroundTintList = normalBg
             linkBtn.setTextColor(normalText)
-            linkBtn.strokeWidth = (1.5f * density).toInt().coerceAtLeast(2)
+            linkBtn.strokeWidth = (density).toInt().coerceAtLeast(1)
             linkBtn.strokeColor = ColorStateList.valueOf(primary)
         }
         fun shownLink(): String? {
@@ -1273,12 +1451,11 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
         }
         box.addView(ways)
         box.addView(hint)
-        box.addView(port)
-        box.addView(power)
-        box.addView(caBtn)
         box.addView(state)
         box.addView(shortCode)
-        box.addView(qr)
+        box.addView(portRow)
+        box.addView(caBtn)
+        box.addView(qrBox)
         box.addView(urlView)
         box.addView(linkBtn)
         box.addView(linkHint)
@@ -1306,7 +1483,6 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
             .setView(scroll)
             .setPositiveButton(Lang.s(R.string.L_close), null)
             .create()
-        val webTick = Handler(Looper.getMainLooper())
         val webRun = object : Runnable {
             override fun run() {
                 if (!dialog.isShowing) {

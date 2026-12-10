@@ -6,9 +6,20 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
+import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
+import android.text.method.LinkMovementMethod
+import com.king.zxing.util.CodeUtils
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -289,57 +300,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             R.id.action_about -> {
-                // 如果使用HTMLL:
-                val alertDialogBuilder: AlertDialog.Builder = AlertDialog.Builder(this)
-                alertDialogBuilder.setIcon(R.mipmap.ic_textsend)
-                val message = StringBuilder()
-                message.append("<b>&nbsp;&nbsp;")
-                message.append(resources.getString(R.string.app_name_full))
-                message.append("</b><br/><br/>Version: &nbsp;&nbsp;&nbsp;&nbsp;")
-                message.append(resources.getString(R.string.app_version))
-                message.append("<br/>Author: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;")
-                message.append(resources.getString(R.string.app_Author))
-                message.append("<br/>LICENSE: &nbsp;&nbsp;")
-                message.append(resources.getString(R.string.app_License))
-                message.append("<br/>Github: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;")
-                message.append("<a href='${resources.getString(R.string.github)}'>${resources.getString(R.string.github)}</a>")
-                alertDialogBuilder.setTitle("About")
-                alertDialogBuilder.setMessage(HtmlCompat.fromHtml(message.toString(), HtmlCompat.FROM_HTML_MODE_LEGACY))
-                alertDialogBuilder.setNegativeButton("Close") { _, _ -> } //...To-do
-                alertDialogBuilder.show()
-
-                // 使用新建Textview
-//                // 关于
-//                val alertDialogBuilder: AlertDialog.Builder = AlertDialog.Builder(this)
-//                // 如果import中有R，则失效
-//                alertDialogBuilder.setIcon(R.mipmap.ic_textsend)
-//                val message = StringBuilder()
-//                message.append(resources.getString(R.string.app_name_full))
-//                message.append("\n\nVersion: ")
-//                message.append(resources.getString(R.string.app_version))
-//                message.append("\nAuthor: ")
-//                message.append(resources.getString(R.string.app_Author))
-//                message.append("\nLICENSE: ")
-//                message.append(resources.getString(R.string.app_License))
-//                message.append("\nGithub: ")
-//                message.append(resources.getString(R.string.github))
-//                // alertDialogBuilder.setMessage(message)
-//
-//                // 创建一个可点击的链接
-//                val githubTextView = TextView(this)
-//                githubTextView.text = message.toString()
-//                Linkify.addLinks(githubTextView, Linkify.WEB_URLS)
-//                val githubClickableText = SpannableString(githubTextView.text)
-//                githubTextView.text = githubClickableText
-//                githubTextView.linksClickable = true
-//                githubTextView.movementMethod = LinkMovementMethod.getInstance()
-//                githubTextView.setPadding(80,80,80,80)
-//                // 将 TextView 添加到对话框中
-//                alertDialogBuilder.setView(githubTextView)
-//
-//                alertDialogBuilder.setTitle("About")
-//                alertDialogBuilder.setNegativeButton("Close") { _, _ -> } //...To-do
-//                alertDialogBuilder.show()
+                showAbout()
                 true
             }
 
@@ -373,6 +334,105 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return super.onPrepareOptionsMenu(menu)
+    }
+
+    private fun showAbout() {
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val primary = themeAttr(com.google.android.material.R.attr.colorPrimary)
+        val muted = themeAttr(android.R.attr.textColorSecondary)
+        val message = StringBuilder()
+        message.append("<b>")
+        message.append(getString(R.string.app_name_full))
+        message.append("</b><br/><br/>Version: ")
+        message.append(getString(R.string.app_version))
+        message.append("<br/>Author: ")
+        message.append(getString(R.string.app_Author))
+        message.append("<br/>LICENSE: ")
+        message.append(getString(R.string.app_License))
+        message.append("<br/>Github: ")
+        message.append("<a href='${getString(R.string.github)}'>${getString(R.string.github)}</a>")
+        val info = TextView(this)
+        info.text = HtmlCompat.fromHtml(message.toString(), HtmlCompat.FROM_HTML_MODE_LEGACY)
+        info.movementMethod = LinkMovementMethod.getInstance()
+        val title = TextView(this)
+        title.text = Lang.s(R.string.L_android_download)
+        title.setTypeface(title.typeface, Typeface.BOLD)
+        title.setPadding(0, pad, 0, (6 * density).toInt())
+        val qr = ImageView(this)
+        qr.visibility = View.GONE
+        qr.adjustViewBounds = true
+        val cap = TextView(this)
+        cap.text = Lang.s(R.string.L_scan_to_download)
+        cap.gravity = Gravity.CENTER_HORIZONTAL
+        cap.setTextColor(muted)
+        cap.visibility = View.GONE
+        val qrSize = (160 * density).toInt()
+        fun showQr(url: String) {
+            qr.setImageBitmap(CodeUtils.createQRCode(url, qrSize))
+            qr.visibility = View.VISIBLE
+            cap.visibility = View.VISIBLE
+        }
+        fun link(label: String, url: String): TextView {
+            val view = TextView(this)
+            view.text = label
+            view.setTextColor(primary)
+            view.setTypeface(view.typeface, Typeface.BOLD)
+            view.setPadding((4 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
+            view.setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                    Toast.makeText(this, R.string.L_cannot_open_a_browser, Toast.LENGTH_SHORT).show()
+                }
+            }
+            view.setOnLongClickListener {
+                showQr(url)
+                true
+            }
+            view.setOnHoverListener { _, event ->
+                if (event.action == MotionEvent.ACTION_HOVER_ENTER) {
+                    showQr(url)
+                }
+                false
+            }
+            return view
+        }
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.addView(link("GitHub", "https://github.com/rmshadows/TextSend_Android/releases"))
+        row.addView(link("Gitee", "https://gitee.com/rmshadows/TextSend_Android/releases"))
+        val hint = TextView(this)
+        hint.text = Lang.s(R.string.L_hover_qr_hold)
+        hint.setTextColor(muted)
+        hint.setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(pad, pad, pad, (4 * density).toInt())
+        box.addView(info)
+        box.addView(title)
+        box.addView(row)
+        box.addView(hint)
+        box.addView(qr, LinearLayout.LayoutParams(qrSize, qrSize).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+        box.addView(cap)
+        val scroll = ScrollView(this)
+        scroll.addView(box)
+        AlertDialog.Builder(this)
+            .setIcon(R.mipmap.ic_textsend)
+            .setTitle(R.string.action_about)
+            .setView(scroll)
+            .setNegativeButton(R.string.L_close, null)
+            .show()
+    }
+
+    private fun themeAttr(attr: Int): Int {
+        val tv = TypedValue()
+        if (!theme.resolveAttribute(attr, tv, true)) {
+            return 0xFF3D7EFF.toInt()
+        }
+        return if (tv.resourceId != 0) getColor(tv.resourceId) else tv.data
     }
 
     private fun showHelp() {

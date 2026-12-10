@@ -49,7 +49,7 @@
     <fragment
         android:id="@+id/qrScannerFragment"
         android:name="cn.rmshadows.textsend.fragments.QrScannerFragment"
-        android:label="二维码扫描" >
+        android:label="@string/qrcode_fragment_label" >
         <action
             android:id="@+id/action_qrScannerFragment_to_ClientFragment"
             app:destination="@id/ClientFragment" />

@@ -211,7 +211,22 @@ object WebHost {
                     try {
                         val sock = ss.accept()
                         pool.execute { handle(sock) }
-                    } catch (_: Exception) {
+                    } catch (t: Throwable) {
+                        // 正常停止会先把 running 清掉再关套接字。还在跑却从 accept 漏出，
+                        // 安卓会把整进程杀掉，看起来就是闪退。
+                        if (running.get()) {
+                            val msg = t.message ?: "监听中断"
+                            stop()
+                            val ctx = app
+                            if (ctx != null) {
+                                main.post {
+                                    try {
+                                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }
+                        }
                         break
                     }
                 }
@@ -222,20 +237,39 @@ object WebHost {
             }.also {
                 // 1 秒看一次短码，避免倒计时停在 0 等到 15 秒心跳。
                 it.scheduleWithFixedDelay({
-                    maybeRotateShortCode()
-                    pingBeat++
-                    if (pingBeat >= 15) {
-                        pingBeat = 0
-                        ping()
+                    try {
+                        maybeRotateShortCode()
+                        pingBeat++
+                        if (pingBeat >= 15) {
+                            pingBeat = 0
+                            ping()
+                        }
+                    } catch (_: Throwable) {
                     }
                 }, 1, 1, TimeUnit.SECONDS)
             }
             notifyChanged()
             null
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             stop()
-            e.message ?: "启动失败"
+            val msg = t.message
+            if (msg.isNullOrBlank()) "启动失败" else msg
         }
+    }
+
+    /** 作废当前浏览器，换一套新的会话和密钥。桥要已经开着，监听端口不动。 */
+    fun refreshSession() {
+        if (!isRunning()) {
+            return
+        }
+        dropClients("refreshed")
+        WebInbox.release()
+        synchronized(lock) {
+            outbound.clear()
+            outbox.clear()
+        }
+        mint()
+        notifyChanged()
     }
 
     /** 根证书文件路径。C 档才有。 */
@@ -246,7 +280,7 @@ object WebHost {
         val ctx = app ?: return null
         return try {
             LanCert.caCertificate(ctx).toFile()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -262,10 +296,47 @@ object WebHost {
         val material = LanCert.material(ctx)
         caPem = Files.readAllBytes(material.caCert)
         val factory = material.context.serverSocketFactory
-        val ss = factory.createServerSocket() as SSLServerSocket
-        ss.reuseAddress = true
-        ss.bind(InetSocketAddress(port), 16)
-        return ss
+        // 安卓自带的 SSL 工厂常常没有「先创建、再 bind」。这条抛出去会把进程打死。
+        // 能先打开 SO_REUSEADDR 就用未绑定套接字；否则直接按端口创建。
+        val unbound = try {
+            factory.createServerSocket() as SSLServerSocket
+        } catch (_: Throwable) {
+            null
+        }
+        if (unbound != null) {
+            val reuseOk = try {
+                unbound.reuseAddress = true
+                true
+            } catch (_: Throwable) {
+                try {
+                    unbound.close()
+                } catch (_: Throwable) {
+                }
+                false
+            }
+            if (reuseOk) {
+                try {
+                    unbound.bind(InetSocketAddress(port), 16)
+                    return unbound
+                } catch (e: Throwable) {
+                    try {
+                        unbound.close()
+                    } catch (_: Throwable) {
+                    }
+                    val msg = e.message ?: ""
+                    val retry = e is NullPointerException || e is UnsupportedOperationException ||
+                        msg.contains("Unbound", true) || msg.contains("not implemented", true)
+                    if (!retry) {
+                        throw e
+                    }
+                }
+            }
+        }
+        return try {
+            factory.createServerSocket(port, 16) as SSLServerSocket
+        } catch (_: Throwable) {
+            factory.createServerSocket(port) as SSLServerSocket
+        }
     }
 
     fun stop() {
