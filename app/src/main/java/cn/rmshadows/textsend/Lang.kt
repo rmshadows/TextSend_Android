@@ -239,5 +239,13 @@ object Lang {
         "存不到下载/TextSend" to R.string.L_cannot_save_to_downloads_textsend,
         "网页发来文字，已放进剪贴板" to R.string.L_text_from_the_web_page_is_on_the_cli,
         "请输入有效的IPv4或者IPv6地址(需要中括号)" to R.string.L_enter_a_valid_ipv4_address_or_an_ipv,
+        "已放进输入框" to R.string.L_share_text_in_box,
+        "已放进输入框，连上后到消息页发送" to R.string.L_share_text_in_box_later,
+        "电池优化" to R.string.L_battery_opt_title,
+        "把 TextSend 设为不限制，后台更不容易被系统掐掉。厂商系统仍可能杀后台。" to R.string.L_battery_opt_message,
+        "去设置" to R.string.L_go_settings,
+        "稍后" to R.string.L_later,
+        "连接断开，正在重连" to R.string.L_link_dropped_reconnecting,
+        "已重新连上" to R.string.L_reconnected,
     )
 }

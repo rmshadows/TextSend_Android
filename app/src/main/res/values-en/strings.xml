@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Textsend</string>
     <string name="app_name_full">Textsend for Android</string>
-    <string name="app_version">5.0.18</string>
+    <string name="app_version">5.0.19</string>
     <string name="app_Author">Ryan Yim</string>
     <string name="app_License">GPLv3</string>
     <string name="github">https://github.com/rmshadows/TextSend_Android</string>
@@ -69,7 +69,7 @@
     <string name="settings_theme_slate">Slate</string>
     <string name="settings_theme_slate_desc">Slate · indigo</string>
     <string name="settings_keepalive">Keep connection</string>
-    <string name="settings_keepalive_hint">Off by default. Shows a notification so the link is less likely to drop in the background. Android 13+ asks for notification permission. Long-press the switch to open system notification settings.</string>
+    <string name="settings_keepalive_hint">On by default. Shows a notification and sends a heartbeat so an idle link is less likely to drop in the background. Android 13+ asks for notification permission when you connect. Long-press the switch to open system notification settings.</string>
     <string name="settings_qr_auto">Connect after scan</string>
     <string name="settings_qr_auto_hint">On by default. A ts:// code connects immediately.</string>
     <string name="settings_remember_connection">Remember last connection</string>
@@ -392,4 +392,13 @@
     <string name="L_android_download">Android download</string>
     <string name="L_scan_to_download">Scan to download</string>
     <string name="L_hover_qr_hold">Hover or hold for a QR code · tap to open in a browser</string>
+    <string name="L_share_text_in_box">Put in the input box</string>
+    <string name="L_share_text_in_box_later">Put in the input box. After connecting, open Messages and send.</string>
+    <string name="L_keepalive_start_failed">Keep-alive notification did not start: %1$s</string>
+    <string name="L_battery_opt_title">Battery optimization</string>
+    <string name="L_battery_opt_message">Set TextSend to unrestricted so the system is less likely to cut the background link. Some phones may still stop it.</string>
+    <string name="L_go_settings">Open settings</string>
+    <string name="L_later">Later</string>
+    <string name="L_link_dropped_reconnecting">Link dropped, reconnecting</string>
+    <string name="L_reconnected">Reconnected</string>
 </resources>

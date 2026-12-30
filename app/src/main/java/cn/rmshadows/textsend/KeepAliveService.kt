@@ -17,14 +17,21 @@ class KeepAliveService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(
-                NOTIF_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(NOTIF_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                    NOTIF_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
+            KeepAlive.clearStartError()
+        } catch (e: Exception) {
+            KeepAlive.noteStartError(e.message ?: e.javaClass.simpleName)
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (!KeepAlive.sessionActive || !KeepAlive.isEnabled()) {
             stopForeground(STOP_FOREGROUND_REMOVE)

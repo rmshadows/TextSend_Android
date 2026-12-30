@@ -51,6 +51,7 @@ import cn.rmshadows.textsend.FileTransfer
 import cn.rmshadows.textsend.FixedListAdapter
 import cn.rmshadows.textsend.LanAuthGate
 import cn.rmshadows.textsend.LanDiscover
+import cn.rmshadows.textsend.MainActivity
 import cn.rmshadows.textsend.R
 import cn.rmshadows.textsend.SendPrefs
 import cn.rmshadows.textsend.WebBounce
@@ -348,6 +349,7 @@ class ServerFragment : Fragment(), InputPortNumberDialogFragment.OnInputPortRece
                 // 停止服务
                 viewModel.stopServer(tsviewModel, viewModel)
             } else {
+                (activity as? MainActivity)?.prepareSessionKeepAlive()
                 val stoppedWeb = viewModel.startServer(tsviewModel, viewModel)
                 if (stoppedWeb) {
                     Toast.makeText(context, R.string.server_exclusive_stopped_web, Toast.LENGTH_SHORT).show()

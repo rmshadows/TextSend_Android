@@ -24,6 +24,7 @@ import androidx.navigation.fragment.findNavController
 import cn.rmshadows.textsend.ButtonFeel
 import cn.rmshadows.textsend.Lang
 import cn.rmshadows.textsend.KeepAlive
+import cn.rmshadows.textsend.MainActivity
 import cn.rmshadows.textsend.LanAuth
 import cn.rmshadows.textsend.LanDiscover
 import cn.rmshadows.textsend.R
@@ -156,6 +157,7 @@ class ClientFragment : Fragment() {
                 binding.clientPin.text.toString()
             )
             if (tsviewModel.uiState.value.connectionStat == -1) {
+                (activity as? MainActivity)?.prepareSessionKeepAlive()
                 val err = viewModel.startClient(tsviewModel)
                 if (err != null) {
                     showToast(err)
@@ -382,6 +384,7 @@ class ClientFragment : Fragment() {
             if (tsviewModel.uiState.value.connectionStat != -1) {
                 return@postDelayed
             }
+            (activity as? MainActivity)?.prepareSessionKeepAlive()
             val err = viewModel.startClient(tsviewModel)
             if (err != null) {
                 showToast(err)
@@ -444,6 +447,7 @@ class ClientFragment : Fragment() {
                     binding.clientPin.setText(psk)
                     showToast("已获授权，正在连接 $host")
                     if (tsviewModel.uiState.value.connectionStat == -1) {
+                        (activity as? MainActivity)?.prepareSessionKeepAlive()
                         val err = viewModel.startClient(tsviewModel)
                         if (err != null) {
                             showToast(err)

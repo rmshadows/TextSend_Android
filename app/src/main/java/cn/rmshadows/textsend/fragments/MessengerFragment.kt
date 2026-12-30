@@ -45,8 +45,10 @@ import cn.rmshadows.textsend.WebHost
 import cn.rmshadows.textsend.WebInbox
 import cn.rmshadows.textsend.FolderPickActivity
 import cn.rmshadows.textsend.GalleryPickActivity
+import cn.rmshadows.textsend.ClientLink
 import cn.rmshadows.textsend.KeepAlive
 import cn.rmshadows.textsend.R
+import cn.rmshadows.textsend.ShareInbox
 import cn.rmshadows.textsend.databinding.FragmentMessengerBinding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
@@ -173,7 +175,9 @@ class MessengerFragment : Fragment() {
                         copyToClickboard(it.messageContent)
                     }
                     refreshPeopleButton()
-                    if (!it.isServerMode && !it.isClientConnected && TsClient.peer?.isAlive != true) {
+                    if (!it.isServerMode && !it.isClientConnected && TsClient.peer?.isAlive != true &&
+                        !ClientLink.reconnecting
+                    ) {
                         if (findNavController().currentDestination?.id == R.id.messengerFragment) {
                             Log.d(Constant.TAG, "onCreateView: 消息界面主动返回")
                             leaveMessenger(remote = true)
@@ -212,6 +216,10 @@ class MessengerFragment : Fragment() {
         pendingCapListener = ViewTreeObserver.OnGlobalLayoutListener { capPendingHeight() }
         binding.root.viewTreeObserver.addOnGlobalLayoutListener(pendingCapListener)
         refreshPendingList()
+        ShareInbox.onOffer = {
+            activity?.runOnUiThread { applySharedText() }
+        }
+        applySharedText()
 
         binding.buttonClearPending.setOnClickListener {
             if (!FileTransfer.clearPending()) {
@@ -274,7 +282,11 @@ class MessengerFragment : Fragment() {
                     } else {
                         val peer = TsClient.peer
                         if (peer == null || !peer.isAlive) {
-                            uiSendDone(false, text, "尚未握手或已断开")
+                            uiSendDone(
+                                false,
+                                text,
+                                if (ClientLink.reconnecting) "连接断开，正在重连" else "尚未握手或已断开"
+                            )
                             return@Thread
                         }
                         peer.sendText(text)
@@ -776,7 +788,9 @@ class MessengerFragment : Fragment() {
         } else {
             val peer = TsClient.peer
             if (peer == null || !peer.isAlive) {
-                throw java.io.IOException("尚未握手或已断开")
+                throw java.io.IOException(
+                    if (ClientLink.reconnecting) "连接断开，正在重连" else "尚未握手或已断开"
+                )
             }
             if (!peer.supportsFile()) {
                 throw java.io.IOException("对端还不支持文件传输")
@@ -937,6 +951,7 @@ class MessengerFragment : Fragment() {
             WebInbox.abortActive()
         }
         if (!tsviewModel.uiState.value.isServerMode) {
+            ClientLink.stop()
             TsClient.close()
             tsviewModel.update(1, null, false, null, null, null, -1)
             KeepAlive.sessionActive = false
@@ -955,6 +970,18 @@ class MessengerFragment : Fragment() {
             ?: return
         val token = activity?.currentFocus?.windowToken ?: view?.windowToken ?: return
         imm.hideSoftInputFromWindow(token, 0)
+    }
+
+    private fun applySharedText() {
+        val b = _binding ?: return
+        val text = ShareInbox.take() ?: return
+        val cur = b.editText.text?.toString().orEmpty()
+        if (cur.isBlank()) {
+            b.editText.setText(text)
+        } else {
+            b.editText.setText(cur.trimEnd() + "\n" + text)
+        }
+        b.editText.setSelection(b.editText.text?.length ?: 0)
     }
 
     private fun cleanEditText() {
@@ -1309,10 +1336,14 @@ class MessengerFragment : Fragment() {
             FileTransfer.callback = null
         }
         FileTransfer.onPendingChanged = null
+        if (ShareInbox.onOffer != null) {
+            ShareInbox.onOffer = null
+        }
         // 去设置页只是 replace 当前页，isRemoving 也会为 true，不能当断开。
         // 只有回到连接页或退出 Activity 才关连接。
         val leaveToHome = destId == R.id.ClientFragment || destId == R.id.ServerFragment
         if (!tsviewModel.uiState.value.isServerMode && (leaving || leaveToHome)) {
+            ClientLink.stop()
             TsClient.close()
             tsviewModel.update(1, null, false, null, null, null, -1)
             KeepAlive.sessionActive = false

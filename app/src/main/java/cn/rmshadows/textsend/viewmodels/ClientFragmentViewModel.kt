@@ -3,9 +3,14 @@ package cn.rmshadows.textsend.viewmodels
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import cn.rmshadows.textsend.ClientConnectionSettings
+import cn.rmshadows.textsend.ClientLink
 import cn.rmshadows.textsend.FileTransfer
 import cn.rmshadows.textsend.KeepAlive
+import cn.rmshadows.textsend.Lang
 import cn.rmshadows.textsend.LanDiscover
 import cn.rmshadows.textsend.LanSocket
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,64 +120,145 @@ class ClientFragmentViewModel(application: Application) : AndroidViewModel(appli
         }
         tsviewModel.update(null, null, false, null, null, null, -2)
         KeepAlive.sessionActive = true
+        ClientLink.stop()
         TsClient.close()
+        val gen = ClientLink.begin()
         TsClient.abort = false
         LanDiscover.setConnectPort(uri.port)
         val app = getApplication<Application>()
         Thread({
-            try {
-                Log.i(TAG, "startClient: ${uri.host}:${uri.port} mode=" + if (uri.pinMode) "PIN" else "PSK")
-                val sock = LanSocket.connect(app, uri.host, uri.port, 8000)
-                TsClient.socket = sock
-                if (TsClient.abort) {
-                    sock.close()
-                    return@Thread
-                }
-                val holder = arrayOfNulls<TsPeer>(1)
-                val peer = TsPeer(sock, uri, { msg -> Log.i(TAG, msg) }, {
-                    if (ClientConnectionSettings.isRememberEnabled() && uri.pinMode) {
-                        ClientConnectionSettings.saveLast(uri.host, uri.port, uri.k)
-                    }
-                    tsviewModel.update(null, null, true, null, null, null, 2)
-                }, {
-                    val p = holder[0]
-                    val reached = tsviewModel.uiState.value.isClientConnected
-                    TsClient.peer = null
-                    tsviewModel.update(null, null, false, null, null, null, -1)
-                    KeepAlive.sessionActive = false
-                    if (!reached && !TsClient.abort) {
-                        reportFail(handshakeFailText(p))
-                    }
-                }, { text ->
-                    tsviewModel.update(null, null, null, null, null, text, null)
-                })
-                holder[0] = peer
-                TsClient.peer = peer
-                peer.setFileIo(FileTransfer.callback)
-                if (TsClient.abort) {
-                    peer.close()
-                    return@Thread
-                }
-                peer.run()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                Log.i(TAG, "客户端连接失败: ${e.message}")
-                val aborted = TsClient.abort
-                TsClient.close()
-                tsviewModel.update(null, null, false, null, null, null, -1)
-                KeepAlive.sessionActive = false
-                if (!aborted) {
-                    reportFail(connectFailText(e))
-                }
-            }
+            runSession(app, uri, tsviewModel, gen)
         }, "ts-client").start()
         return null
     }
 
     fun stopClient(tsviewModel: TextsendViewModel) {
+        ClientLink.stop()
         TsClient.close()
         tsviewModel.update(null, null, false, null, null, null, -1)
         KeepAlive.sessionActive = false
+    }
+
+    private fun runSession(app: Application, uri: TsUri, tsviewModel: TextsendViewModel, gen: Int) {
+        var reachedOnce = false
+        var delayMs = 0L
+        while (ClientLink.want && ClientLink.current() == gen) {
+            if (delayMs > 0) {
+                try {
+                    Thread.sleep(delayMs)
+                } catch (_: InterruptedException) {
+                    return
+                }
+            }
+            if (!ClientLink.want || ClientLink.current() != gen) {
+                return
+            }
+            TsClient.abort = false
+            val outcome = connectOnce(app, uri, tsviewModel, gen, reachedOnce)
+            if (!ClientLink.want || ClientLink.current() != gen) {
+                return
+            }
+            if (outcome == Outcome.AUTH) {
+                ClientLink.stop()
+                tsviewModel.update(null, null, false, null, null, null, -1)
+                KeepAlive.sessionActive = false
+                return
+            }
+            if (outcome == Outcome.UP) {
+                reachedOnce = true
+                delayMs = 0L
+            }
+            if (!reachedOnce) {
+                ClientLink.stop()
+                tsviewModel.update(null, null, false, null, null, null, -1)
+                KeepAlive.sessionActive = false
+                return
+            }
+            ClientLink.reconnecting = true
+            KeepAlive.sessionActive = true
+            tsviewModel.update(null, null, false, null, null, null, -2)
+            if (delayMs <= 0L) {
+                toast(app, "连接断开，正在重连")
+            }
+            delayMs = if (delayMs <= 0L) 2000L else (delayMs * 2).coerceAtMost(15000L)
+        }
+    }
+
+    private enum class Outcome { UP, FAIL, AUTH }
+
+    private fun connectOnce(
+        app: Application,
+        uri: TsUri,
+        tsviewModel: TextsendViewModel,
+        gen: Int,
+        again: Boolean
+    ): Outcome {
+        val reached = booleanArrayOf(false)
+        try {
+            Log.i(TAG, "startClient: ${uri.host}:${uri.port} mode=" + if (uri.pinMode) "PIN" else "PSK")
+            val sock = LanSocket.connect(app, uri.host, uri.port, 8000)
+            TsClient.socket = sock
+            if (TsClient.abort || !ClientLink.want || ClientLink.current() != gen) {
+                sock.close()
+                return Outcome.FAIL
+            }
+            val holder = arrayOfNulls<TsPeer>(1)
+            val peer = TsPeer(sock, uri, { msg -> Log.i(TAG, msg) }, {
+                if (ClientConnectionSettings.isRememberEnabled() && uri.pinMode) {
+                    ClientConnectionSettings.saveLast(uri.host, uri.port, uri.k)
+                }
+                reached[0] = true
+                ClientLink.reconnecting = false
+                tsviewModel.update(null, null, true, null, null, null, 2)
+                if (again) {
+                    toast(app, "已重新连上")
+                }
+            }, {
+                TsClient.peer = null
+                if (ClientLink.want && ClientLink.current() == gen && reached[0]) {
+                    ClientLink.reconnecting = true
+                    tsviewModel.update(null, null, false, null, null, null, -2)
+                } else if (!ClientLink.want || ClientLink.current() != gen) {
+                    tsviewModel.update(null, null, false, null, null, null, -1)
+                }
+            }, { text ->
+                tsviewModel.update(null, null, null, null, null, text, null)
+            })
+            holder[0] = peer
+            TsClient.peer = peer
+            peer.setFileIo(FileTransfer.callback)
+            if (TsClient.abort || !ClientLink.want || ClientLink.current() != gen) {
+                peer.close()
+                return Outcome.FAIL
+            }
+            peer.run()
+            if (reached[0]) {
+                return Outcome.UP
+            }
+            if (peer.authRejected()) {
+                reportFail(handshakeFailText(peer))
+                return Outcome.AUTH
+            }
+            if (!again && !TsClient.abort) {
+                reportFail(handshakeFailText(peer))
+            }
+            return Outcome.FAIL
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Log.i(TAG, "客户端连接失败: ${e.message}")
+            TsClient.close()
+            TsClient.abort = false
+            if (!again && ClientLink.want && ClientLink.current() == gen) {
+                reportFail(connectFailText(e))
+            }
+            return Outcome.FAIL
+        }
+    }
+
+    private fun toast(app: Application, msg: String) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(app, Lang.user(msg), Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun reportFail(msg: String) {

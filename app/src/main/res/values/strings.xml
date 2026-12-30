@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Textsend</string>
     <string name="app_name_full">Textsend for Android</string>
-    <string name="app_version">5.0.18</string>
+    <string name="app_version">5.0.19</string>
     <string name="app_Author">Ryan Yim</string>
     <string name="app_License">GPLv3</string>
     <string name="github">https://github.com/rmshadows/TextSend_Android</string>
@@ -77,7 +77,7 @@
     <string name="settings_theme_slate">石板</string>
     <string name="settings_theme_slate_desc">石板 · 靛蓝</string>
     <string name="settings_keepalive">连接保活</string>
-    <string name="settings_keepalive_hint">默认关。连上后在状态栏出通知，避免切到相册或后台时被掐断。安卓 13+ 打开时会申请通知权限。开关无效可长按，跳到系统通知设置。</string>
+    <string name="settings_keepalive_hint">默认开。连上后在状态栏出通知，并定时发心跳，避免切到相册或后台时空闲掉线。安卓 13+ 连接时会申请通知权限。开关无效可长按，跳到系统通知设置。</string>
     <string name="settings_qr_auto">扫码后自动连接</string>
     <string name="settings_qr_auto_hint">默认打开。扫到 ts:// 二维码后直接握手，不用再点连接。</string>
     <string name="settings_remember_connection">记住上次连接</string>
@@ -370,6 +370,15 @@
     <string name="L_cannot_save_to_downloads_textsend">存不到下载/TextSend</string>
     <string name="L_text_from_the_web_page_is_on_the_cli">网页发来文字，已放进剪贴板</string>
     <string name="L_enter_a_valid_ipv4_address_or_an_ipv">请输入有效的IPv4或者IPv6地址(需要中括号)</string>
+    <string name="L_share_text_in_box">已放进输入框</string>
+    <string name="L_share_text_in_box_later">已放进输入框，连上后到消息页发送</string>
+    <string name="L_keepalive_start_failed">保活通知没拉起来：%1$s</string>
+    <string name="L_battery_opt_title">电池优化</string>
+    <string name="L_battery_opt_message">把 TextSend 设为不限制，后台更不容易被系统掐掉。厂商系统仍可能杀后台。</string>
+    <string name="L_go_settings">去设置</string>
+    <string name="L_later">稍后</string>
+    <string name="L_link_dropped_reconnecting">连接断开，正在重连</string>
+    <string name="L_reconnected">已重新连上</string>
     <string name="L_fmt_cooldown">冷却中，%1$s秒内不再接收</string>
     <string name="L_fmt_deny_wait">对方暂时拒绝，约 %1$s 秒后可以再请求（没有拉黑）</string>
     <string name="L_fmt_port_bad">端口 %1$s 无效</string>

@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
@@ -49,6 +51,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var viewModel: TextsendViewModel
     private var shareAgain: ShareJob? = null
+    private var keepAliveErrorShown: String? = null
+    private var batteryPromptAfterNotif = false
+
+    private val keepAliveNotifPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(this, Lang.user("没有通知权限，保活通知出不来"), Toast.LENGTH_SHORT).show()
+        }
+        KeepAlive.sync()
+        showKeepAliveError()
+        if (batteryPromptAfterNotif) {
+            batteryPromptAfterNotif = false
+            promptBatteryOnce()
+        }
+    }
 
     private val audioReadPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -89,6 +107,80 @@ class MainActivity : AppCompatActivity() {
         restoreLiveSession()
         handleShare(intent)
         goMessengerIfConnected()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        KeepAlive.onStartError = { msg ->
+            runOnUiThread { showKeepAliveError() }
+        }
+        KeepAlive.sync()
+        showKeepAliveError()
+    }
+
+    override fun onPause() {
+        KeepAlive.onStartError = null
+        super.onPause()
+    }
+
+    /** 连接前：保活开着就申请通知权限，并提示一次电池优化。 */
+    fun prepareSessionKeepAlive() {
+        if (!KeepAlive.isEnabled()) {
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            batteryPromptAfterNotif = true
+            keepAliveNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        promptBatteryOnce()
+    }
+
+    private fun showKeepAliveError() {
+        val err = KeepAlive.lastStartError ?: return
+        if (err == keepAliveErrorShown) {
+            return
+        }
+        keepAliveErrorShown = err
+        Toast.makeText(this, getString(R.string.L_keepalive_start_failed, err), Toast.LENGTH_LONG).show()
+    }
+
+    private fun promptBatteryOnce() {
+        if (Build.VERSION.SDK_INT < 23) {
+            return
+        }
+        val prefs = getSharedPreferences("textsend_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean("battery_prompted", false)) {
+            return
+        }
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+            prefs.edit().putBoolean("battery_prompted", true).apply()
+            return
+        }
+        prefs.edit().putBoolean("battery_prompted", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle(Lang.user("电池优化"))
+            .setMessage(Lang.user("把 TextSend 设为不限制，后台更不容易被系统掐掉。厂商系统仍可能杀后台。"))
+            .setPositiveButton(Lang.user("去设置")) { _, _ ->
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                    )
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            .setNegativeButton(Lang.user("稍后"), null)
+            .show()
     }
 
     private fun sessionAlive(): Boolean {
@@ -144,8 +236,18 @@ class MainActivity : AppCompatActivity() {
                 "uris=${uris.joinToString(" | ").ifBlank { "-" }} " +
                 "extras=${intent.extras?.keySet()?.joinToString(",") ?: "-"}"
         )
+        val sharedText = shareText(intent, uris)
         if (uris.isEmpty()) {
+            if (sharedText.isNullOrBlank()) {
+                return
+            }
+            intent.action = Intent.ACTION_MAIN
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            acceptSharedText(sharedText)
             return
+        }
+        if (!sharedText.isNullOrBlank()) {
+            acceptSharedText(sharedText)
         }
         for (uri in uris) {
             try {
@@ -159,6 +261,79 @@ class MainActivity : AppCompatActivity() {
         intent.removeExtra(Intent.EXTRA_STREAM)
         intent.data = null
         enqueueShare(ShareJob(uris, hint, intent.type), asked = false)
+    }
+
+    private fun shareText(intent: Intent, uris: List<Uri>): String? {
+        val extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        if (extra.isNotEmpty() && !isSharedFileName(extra, uris)) {
+            return extra
+        }
+        val clip = intent.clipData
+        val parts = ArrayList<String>()
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                val item = clip.getItemAt(i) ?: continue
+                val link = item.uri?.takeIf { isLinkUri(it) }?.toString()?.trim().orEmpty()
+                if (link.isNotEmpty()) {
+                    parts.add(link)
+                    continue
+                }
+                if (item.uri != null) {
+                    continue
+                }
+                val t = item.text?.toString()?.trim().orEmpty()
+                if (t.isNotEmpty() && !isSharedFileName(t, uris)) {
+                    parts.add(t)
+                }
+            }
+        }
+        intent.data?.takeIf { isLinkUri(it) }?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            if (!parts.contains(it)) {
+                parts.add(it)
+            }
+        }
+        return parts.joinToString("\n").ifBlank { null }
+    }
+
+    private fun isLinkUri(uri: Uri): Boolean {
+        val scheme = uri.scheme?.lowercase()
+        return scheme == "http" || scheme == "https"
+    }
+
+    private fun isSharedFileName(text: String, uris: List<Uri>): Boolean {
+        if (uris.isEmpty()) {
+            return false
+        }
+        for (uri in uris) {
+            val name = shareDisplayName(uri) ?: continue
+            if (text == name) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun shareDisplayName(uri: Uri): String? {
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c ->
+                    if (c.moveToFirst()) {
+                        val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (i >= 0) {
+                            return c.getString(i)
+                        }
+                    }
+                }
+        } catch (_: Exception) {
+        }
+        return uri.lastPathSegment
+    }
+
+    private fun acceptSharedText(text: String) {
+        ShareInbox.offer(text)
+        val connected = sessionAlive() || viewModel.uiState.value.isClientConnected
+        val msg = if (connected) "已放进输入框" else "已放进输入框，连上后到消息页发送"
+        Toast.makeText(this, Lang.user(msg), Toast.LENGTH_SHORT).show()
     }
 
     private fun enqueueShare(job: ShareJob, asked: Boolean) {
@@ -252,19 +427,20 @@ class MainActivity : AppCompatActivity() {
         when (intent.action) {
             Intent.ACTION_SEND -> {
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?.takeUnless { isLinkUri(it) }
                     ?.let { out.add(it) }
             }
             Intent.ACTION_SEND_MULTIPLE -> {
                 IntentCompat.getParcelableArrayListExtra(
                     intent, Intent.EXTRA_STREAM, Uri::class.java
-                )?.forEach { if (it != null) out.add(it) }
+                )?.forEach { if (it != null && !isLinkUri(it)) out.add(it) }
             }
         }
-        intent.data?.let { out.add(it) }
+        intent.data?.takeUnless { isLinkUri(it) }?.let { out.add(it) }
         val clip = intent.clipData
         if (clip != null) {
             for (i in 0 until clip.itemCount) {
-                clip.getItemAt(i).uri?.let { out.add(it) }
+                clip.getItemAt(i).uri?.takeUnless { isLinkUri(it) }?.let { out.add(it) }
             }
         }
         return out.toList()
