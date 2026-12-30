@@ -207,6 +207,11 @@
     <string name="settings_reset_done">已恢复默认设置</string>
     <string name="keepalive_channel">连接保活</string>
     <string name="keepalive_notification">正在保持连接</string>
+    <string name="keepalive_notification_port">正在保持连接 · 端口 %1$d</string>
+    <string name="keepalive_reconnecting">连接断开，正在重连</string>
+    <string name="keepalive_reconnecting_port">连接断开，正在重连 · 端口 %1$d</string>
+    <string name="messager_link_ok_port">已连接 · 端口 %1$d</string>
+    <string name="messager_link_ok">已连接</string>
 
     <string name="folder_pick_title">选择文件夹</string>
     <string name="folder_pick_hint">点左边方框打勾，可一次勾几个。点名字进入下一级。隐藏目录（如 .logger）也会列出。</string>

@@ -94,6 +94,19 @@
             tools:text="在线 1" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/linkStatus"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/rowMeta"
+        tools:text="已连接 · 端口 54300"
+        tools:visibility="visible" />
+
     <EditText
         android:id="@+id/editText"
         android:layout_width="0dp"
@@ -114,7 +127,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHeight_min="88dp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/rowMeta"
+        app:layout_constraintTop_toBottomOf="@+id/linkStatus"
         tools:ignore="SpeakableTextPresentCheck" />
 
     <LinearLayout

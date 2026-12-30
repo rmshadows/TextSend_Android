@@ -175,6 +175,7 @@ class MessengerFragment : Fragment() {
                         copyToClickboard(it.messageContent)
                     }
                     refreshPeopleButton()
+                    refreshLinkStatus()
                     if (!it.isServerMode && !it.isClientConnected && TsClient.peer?.isAlive != true &&
                         !ClientLink.reconnecting
                     ) {
@@ -232,6 +233,7 @@ class MessengerFragment : Fragment() {
         binding.sessionButton.setOnClickListener { showPeople() }
         bindSendTargetSpinner()
         refreshPeopleButton()
+        refreshLinkStatus()
 
         binding.buttonSend.setOnClickListener {
             if (FileTransfer.pendingCount() > 0) {
@@ -955,6 +957,7 @@ class MessengerFragment : Fragment() {
             TsClient.close()
             tsviewModel.update(1, null, false, null, null, null, -1)
             KeepAlive.sessionActive = false
+            KeepAlive.sessionPort = 0
         }
         if (remote) {
             Toast.makeText(context, Lang.user("Disconnect."), Toast.LENGTH_SHORT).show()
@@ -1049,6 +1052,35 @@ class MessengerFragment : Fragment() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    private fun refreshLinkStatus() {
+        val b = _binding ?: return
+        if (tsviewModel.uiState.value.isServerMode) {
+            b.linkStatus.visibility = View.GONE
+            return
+        }
+        val port = KeepAlive.sessionPort
+        val reconnecting = ClientLink.reconnecting
+        b.linkStatus.visibility = View.VISIBLE
+        b.linkStatus.text = when {
+            reconnecting && port > 0 -> getString(R.string.keepalive_reconnecting_port, port)
+            reconnecting -> getString(R.string.keepalive_reconnecting)
+            port > 0 -> getString(R.string.messager_link_ok_port, port)
+            else -> getString(R.string.messager_link_ok)
+        }
+        val color = if (reconnecting) {
+            MaterialColors.getColor(b.linkStatus, com.google.android.material.R.attr.colorError)
+        } else {
+            MaterialColors.getColor(b.linkStatus, com.google.android.material.R.attr.colorOnSurface)
+        }
+        b.linkStatus.setTextColor(color)
+        val sendColor = if (reconnecting) {
+            MaterialColors.getColor(b.buttonSend, com.google.android.material.R.attr.colorError)
+        } else {
+            MaterialColors.getColor(b.buttonSend, com.google.android.material.R.attr.colorPrimary)
+        }
+        b.buttonSend.backgroundTintList = ColorStateList.valueOf(sendColor)
     }
 
     private fun refreshPeopleButton() {
@@ -1347,6 +1379,7 @@ class MessengerFragment : Fragment() {
             TsClient.close()
             tsviewModel.update(1, null, false, null, null, null, -1)
             KeepAlive.sessionActive = false
+            KeepAlive.sessionPort = 0
         }
         _binding = null
     }

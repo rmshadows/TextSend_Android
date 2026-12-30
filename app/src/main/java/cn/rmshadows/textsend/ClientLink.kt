@@ -11,6 +11,13 @@ object ClientLink {
 
     @Volatile
     var reconnecting: Boolean = false
+        set(value) {
+            if (field == value) {
+                return
+            }
+            field = value
+            KeepAlive.sync()
+        }
 
     fun begin(): Int {
         want = true

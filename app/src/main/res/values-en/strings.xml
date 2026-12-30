@@ -199,6 +199,11 @@
     <string name="settings_reset_done">Settings reset</string>
     <string name="keepalive_channel">Connection</string>
     <string name="keepalive_notification">Keeping the connection</string>
+    <string name="keepalive_notification_port">Keeping the connection · port %1$d</string>
+    <string name="keepalive_reconnecting">Link dropped, reconnecting</string>
+    <string name="keepalive_reconnecting_port">Link dropped, reconnecting · port %1$d</string>
+    <string name="messager_link_ok_port">Connected · port %1$d</string>
+    <string name="messager_link_ok">Connected</string>
     <string name="folder_pick_title">Choose a folder</string>
     <string name="folder_pick_hint">Check the box to select more than one. Tap a name to open it. Hidden folders such as .logger are listed.</string>
     <string name="folder_pick_current">Use this folder</string>

@@ -27,6 +27,7 @@ class KeepAliveService : Service() {
             } else {
                 startForeground(NOTIF_ID, notification)
             }
+            KeepAlive.foregroundPosted = true
             KeepAlive.clearStartError()
         } catch (e: Exception) {
             KeepAlive.noteStartError(e.message ?: e.javaClass.simpleName)
@@ -34,10 +35,16 @@ class KeepAliveService : Service() {
             return START_NOT_STICKY
         }
         if (!KeepAlive.sessionActive || !KeepAlive.isEnabled()) {
+            KeepAlive.foregroundPosted = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        KeepAlive.foregroundPosted = false
+        super.onDestroy()
     }
 
     private fun ensureChannel() {
@@ -64,11 +71,22 @@ class KeepAliveService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_textsend)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.keepalive_notification))
+            .setContentText(notificationText())
             .setContentIntent(pi)
             .setOngoing(true)
             .setSilent(true)
             .build()
+    }
+
+    private fun notificationText(): String {
+        val port = KeepAlive.sessionPort
+        val reconnecting = ClientLink.reconnecting
+        return when {
+            reconnecting && port > 0 -> getString(R.string.keepalive_reconnecting_port, port)
+            reconnecting -> getString(R.string.keepalive_reconnecting)
+            port > 0 -> getString(R.string.keepalive_notification_port, port)
+            else -> getString(R.string.keepalive_notification)
+        }
     }
 
     companion object {

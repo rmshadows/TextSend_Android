@@ -198,11 +198,13 @@ class ServerFragmentViewModel : ViewModel() {
                 viewModel.update(null, null, null, false, null, 0, "", "", err ?: "")
                 tsviewModel.update(null, null, false, null, null, null, -1)
                 KeepAlive.sessionActive = false
+                KeepAlive.sessionPort = 0
             }
         }, {
             if (gen == serverGen) {
                 pinRotateAt = 0L
                 viewModel.update(null, null, null, true, null, 0, material.pin, material.pskB64, "")
+                KeepAlive.sessionPort = port
                 KeepAlive.sessionActive = true
                 pinHandler.removeCallbacks(pinTick)
                 pinHandler.post(pinTick)
@@ -218,6 +220,7 @@ class ServerFragmentViewModel : ViewModel() {
                 viewModel.update(null, null, null, false, null, 0, "", "", "服务启动失败")
                 tsviewModel.update(null, null, false, null, null, null, -1)
                 KeepAlive.sessionActive = false
+                KeepAlive.sessionPort = 0
             }
         }
         worker.start()
@@ -233,6 +236,7 @@ class ServerFragmentViewModel : ViewModel() {
         viewModel.update(null, null, null, false, null, 0, "", "", "")
         tsviewModel.update(null, null, false, null, null, null, -1)
         KeepAlive.sessionActive = false
+        KeepAlive.sessionPort = 0
     }
 
     override fun onCleared() {

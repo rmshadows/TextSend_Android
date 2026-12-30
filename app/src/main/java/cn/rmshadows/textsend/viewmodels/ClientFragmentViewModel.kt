@@ -119,6 +119,7 @@ class ClientFragmentViewModel(application: Application) : AndroidViewModel(appli
             return e.message ?: "连接串无效"
         }
         tsviewModel.update(null, null, false, null, null, null, -2)
+        KeepAlive.sessionPort = uri.port
         KeepAlive.sessionActive = true
         ClientLink.stop()
         TsClient.close()
@@ -137,11 +138,13 @@ class ClientFragmentViewModel(application: Application) : AndroidViewModel(appli
         TsClient.close()
         tsviewModel.update(null, null, false, null, null, null, -1)
         KeepAlive.sessionActive = false
+        KeepAlive.sessionPort = 0
     }
 
     private fun runSession(app: Application, uri: TsUri, tsviewModel: TextsendViewModel, gen: Int) {
         var reachedOnce = false
         var delayMs = 0L
+        var earlyRetries = 0
         while (ClientLink.want && ClientLink.current() == gen) {
             if (delayMs > 0) {
                 try {
@@ -162,29 +165,40 @@ class ClientFragmentViewModel(application: Application) : AndroidViewModel(appli
                 ClientLink.stop()
                 tsviewModel.update(null, null, false, null, null, null, -1)
                 KeepAlive.sessionActive = false
+                KeepAlive.sessionPort = 0
                 return
+            }
+            if (outcome == Outcome.RETRY && !reachedOnce && earlyRetries < 4) {
+                earlyRetries++
+                try {
+                    Thread.sleep(400)
+                } catch (_: InterruptedException) {
+                    return
+                }
+                continue
             }
             if (outcome == Outcome.UP) {
                 reachedOnce = true
                 delayMs = 0L
             }
             if (!reachedOnce) {
+                if (outcome == Outcome.RETRY) {
+                    reportFail("连不上，请确认电脑已启动且同一网段")
+                }
                 ClientLink.stop()
                 tsviewModel.update(null, null, false, null, null, null, -1)
                 KeepAlive.sessionActive = false
+                KeepAlive.sessionPort = 0
                 return
             }
             ClientLink.reconnecting = true
             KeepAlive.sessionActive = true
             tsviewModel.update(null, null, false, null, null, null, -2)
-            if (delayMs <= 0L) {
-                toast(app, "连接断开，正在重连")
-            }
             delayMs = if (delayMs <= 0L) 2000L else (delayMs * 2).coerceAtMost(15000L)
         }
     }
 
-    private enum class Outcome { UP, FAIL, AUTH }
+    private enum class Outcome { UP, FAIL, AUTH, RETRY }
 
     private fun connectOnce(
         app: Application,
@@ -218,6 +232,7 @@ class ClientFragmentViewModel(application: Application) : AndroidViewModel(appli
                 if (ClientLink.want && ClientLink.current() == gen && reached[0]) {
                     ClientLink.reconnecting = true
                     tsviewModel.update(null, null, false, null, null, null, -2)
+                    toast(app, "连接断开，正在重连")
                 } else if (!ClientLink.want || ClientLink.current() != gen) {
                     tsviewModel.update(null, null, false, null, null, null, -1)
                 }
@@ -248,6 +263,9 @@ class ClientFragmentViewModel(application: Application) : AndroidViewModel(appli
             Log.i(TAG, "客户端连接失败: ${e.message}")
             TsClient.close()
             TsClient.abort = false
+            if (networkUnreachable(e) && ClientLink.want && ClientLink.current() == gen) {
+                return Outcome.RETRY
+            }
             if (!again && ClientLink.want && ClientLink.current() == gen) {
                 reportFail(connectFailText(e))
             }
@@ -278,6 +296,11 @@ class ClientFragmentViewModel(application: Application) : AndroidViewModel(appli
             else ->
                 "握手失败，请确认 PIN 或密钥"
         }
+    }
+
+    private fun networkUnreachable(e: Exception): Boolean {
+        val msg = e.message ?: return false
+        return msg.contains("ENETUNREACH") || msg.contains("Network is unreachable")
     }
 
     private fun connectFailText(e: Exception): String {

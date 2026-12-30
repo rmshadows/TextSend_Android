@@ -34,6 +34,14 @@ object KeepAlive {
             sync()
         }
 
+    /** 当前会话端口。服务端是监听口，客户端是对方端口。 */
+    @Volatile
+    var sessionPort: Int = 0
+
+    /** 服务已经调用过 startForeground。没到位之前不能 stopService，否则系统会杀进程。 */
+    @Volatile
+    var foregroundPosted: Boolean = false
+
     fun init(application: Application) {
         app = application
     }
@@ -87,7 +95,7 @@ object KeepAlive {
             // 选相册会把主界面停掉，努比亚等机会掐掉局域网套接字；仅用户打开保活时拉前台。
             if (sessionActive && isEnabled()) {
                 ContextCompat.startForegroundService(app, i)
-            } else {
+            } else if (foregroundPosted) {
                 app.stopService(i)
                 lastStartError = null
             }
